@@ -56,6 +56,7 @@ import {
   buildSitemapXml,
   buildWebsiteJsonLd,
 } from '../lib/seo';
+import { resolveOutboundProductUrl } from '../lib/affiliate';
 import { formatRelativeTimeEs, formatRemainingDealTime } from '../lib/slug';
 import { getChristmasCountdown, toIsoOrNull } from '../lib/season';
 import type { Env } from '../types';
@@ -375,7 +376,7 @@ publicRoutes.get('/', async (c) => {
             <Carousel label="Ofertas verificadas hoy">
               {deals.map((item, i) => (
                 <CarouselItem key={item.id}>
-                  <ProductCard product={item} pagePath="/" index={i} />
+                  <ProductCard product={item} pagePath="/" config={config} index={i} />
                 </CarouselItem>
               ))}
             </Carousel>
@@ -557,7 +558,7 @@ publicRoutes.get('/', async (c) => {
           hrefLabel="Explorar todo"
         />
         <div class="mt-6">
-          <ProductGrid items={featured} pagePath="/" eagerCount={0} />
+          <ProductGrid items={featured} pagePath="/" config={config} eagerCount={0} />
         </div>
       </section>
 
@@ -604,7 +605,7 @@ publicRoutes.get('/ofertas', async (c) => {
   const onlyFull = c.req.query('full') === '1';
   const [config, deals, liveLists, stats] = await Promise.all([
     getSiteConfig(c.env),
-    queryPublishedProducts(c.env, { onlyDeals: true, onlyFull, sort, limit: 60 }),
+    queryPublishedProducts(c.env, { onlyDeals: true, onlyFull, sort, limit: 120 }),
     getActiveLiveLists(c.env),
     getCatalogStats(c.env),
   ]);
@@ -670,7 +671,7 @@ publicRoutes.get('/ofertas', async (c) => {
               </a>
             </EmptyState>
           ) : (
-            <ProductGrid items={deals} pagePath="/ofertas" eagerCount={4} />
+            <ProductGrid items={deals} pagePath="/ofertas" config={config} eagerCount={4} />
           )}
         </div>
 
@@ -708,7 +709,7 @@ publicRoutes.get('/buscar', async (c) => {
       onlyDeals,
       q: q || undefined,
       sort,
-      limit: 60,
+      limit: 120,
     }),
   ]);
 
@@ -813,7 +814,7 @@ publicRoutes.get('/buscar', async (c) => {
               </a>
             </EmptyState>
           ) : (
-            <ProductGrid items={items} pagePath="/buscar" />
+            <ProductGrid items={items} pagePath="/buscar" config={config} />
           )}
         </div>
       </section>
@@ -832,7 +833,7 @@ publicRoutes.get('/hasta/:budget', async (c) => {
       minClp: tier.minClp,
       maxClp: tier.maxClp ?? undefined,
       sort: 'featured',
-      limit: 60,
+      limit: 120,
     }),
   ]);
 
@@ -883,7 +884,7 @@ publicRoutes.get('/hasta/:budget', async (c) => {
               </a>
             </EmptyState>
           ) : (
-            <ProductGrid items={items} pagePath={path} />
+            <ProductGrid items={items} pagePath={path} config={config} />
           )}
         </div>
       </section>
@@ -898,7 +899,7 @@ publicRoutes.get('/regalos/:occasion', async (c) => {
 
   const [config, items] = await Promise.all([
     getSiteConfig(c.env),
-    queryPublishedProducts(c.env, { occasion: occ.slug, sort: 'featured', limit: 60 }),
+    queryPublishedProducts(c.env, { occasion: occ.slug, sort: 'featured', limit: 120 }),
   ]);
 
   const path = `/regalos/${occ.slug}`;
@@ -938,7 +939,7 @@ publicRoutes.get('/regalos/:occasion', async (c) => {
             </a>
           </EmptyState>
         ) : (
-          <ProductGrid items={items} pagePath={path} />
+          <ProductGrid items={items} pagePath={path} config={config} />
         )}
 
         <div class="mt-14">
@@ -965,7 +966,7 @@ publicRoutes.get('/regalos/:occasion/:audience', async (c) => {
 
   const [config, items] = await Promise.all([
     getSiteConfig(c.env),
-    queryPublishedProducts(c.env, { occasion: occ.slug, audience: aud.slug, sort: 'featured', limit: 60 }),
+    queryPublishedProducts(c.env, { occasion: occ.slug, audience: aud.slug, sort: 'featured', limit: 120 }),
   ]);
 
   const path = `/regalos/${occ.slug}/${aud.slug}`;
@@ -1009,7 +1010,7 @@ publicRoutes.get('/regalos/:occasion/:audience', async (c) => {
             </a>
           </EmptyState>
         ) : (
-          <ProductGrid items={items} pagePath={path} />
+          <ProductGrid items={items} pagePath={path} config={config} />
         )}
       </section>
     </Layout>
@@ -1022,7 +1023,7 @@ publicRoutes.get('/para/:audience', async (c) => {
 
   const [config, items] = await Promise.all([
     getSiteConfig(c.env),
-    queryPublishedProducts(c.env, { audience: aud.slug, sort: 'featured', limit: 60 }),
+    queryPublishedProducts(c.env, { audience: aud.slug, sort: 'featured', limit: 120 }),
   ]);
 
   const path = `/para/${aud.slug}`;
@@ -1070,7 +1071,7 @@ publicRoutes.get('/para/:audience', async (c) => {
               </a>
             </EmptyState>
           ) : (
-            <ProductGrid items={items} pagePath={path} />
+            <ProductGrid items={items} pagePath={path} config={config} />
           )}
         </div>
       </section>
@@ -1114,7 +1115,7 @@ publicRoutes.get('/producto/:slug', async (c) => {
   const relatedFiltered = related.filter((r) => r.id !== product.id).slice(0, 8);
 
   const path = `/producto/${product.slug}`;
-  const targetUrl = product.affiliateUrl || product.publicMlUrl;
+  const targetUrl = resolveOutboundProductUrl(product, config);
   const remaining = product.isDeal ? formatRemainingDealTime(product.dealExpiresAt) : null;
   const expiresIso = remaining ? toIsoOrNull(product.dealExpiresAt) : null;
   const gallery = productGalleryList(product);
@@ -1425,7 +1426,7 @@ publicRoutes.get('/producto/:slug', async (c) => {
               <Carousel label="Ideas similares">
                 {relatedFiltered.map((item, i) => (
                   <CarouselItem key={item.id}>
-                    <ProductCard product={item} pagePath={path} index={i} />
+                    <ProductCard product={item} pagePath={path} config={config} index={i} />
                   </CarouselItem>
                 ))}
               </Carousel>
@@ -1499,7 +1500,7 @@ publicRoutes.get('/mi-lista', async (c) => {
 
         <div class="mt-5" data-fav-grid>
           {isShared ? (
-            <ProductGrid items={sharedItems} pagePath="/mi-lista" />
+            <ProductGrid items={sharedItems} pagePath="/mi-lista" config={config} />
           ) : (
             <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4" data-fav-skeleton aria-hidden="true">
               {[0, 1, 2, 3].map((n) => (
@@ -1529,11 +1530,14 @@ publicRoutes.get('/mi-lista', async (c) => {
 
 publicRoutes.get('/mi-lista/fragment', async (c) => {
   const slugs = (c.req.query('s') || '').slice(0, 2000).split(',');
-  const items = await getPublishedProductsBySlugs(c.env, slugs);
+  const [config, items] = await Promise.all([
+    getSiteConfig(c.env),
+    getPublishedProductsBySlugs(c.env, slugs),
+  ]);
   if (items.length === 0) {
     return c.body(null, 204);
   }
-  return c.html(<ProductGrid items={items} pagePath="/mi-lista" />, 200, { 'Cache-Control': 'no-store' });
+  return c.html(<ProductGrid items={items} pagePath="/mi-lista" config={config} />, 200, { 'Cache-Control': 'no-store' });
 });
 
 publicRoutes.get('/sorpresa', async (c) => {
@@ -1553,7 +1557,7 @@ publicRoutes.get('/api/count', async (c) => {
     onlyFull: c.req.query('full') === '1',
     onlyDeals: c.req.query('deals') === '1',
     q: (c.req.query('q') || '').slice(0, 80) || undefined,
-    limit: 200,
+    limit: 500,
   });
   return c.json({ count: items.length }, 200, { 'Cache-Control': 'public, max-age=60' });
 });

@@ -280,7 +280,7 @@ socialRoutes.get('/links', async (c) => {
                 <Carousel label="Top ofertas flash">
                   {topDeals.map((item, i) => (
                     <div key={item.id} class="w-[80%] shrink-0">
-                      <ProductCard product={item} pagePath="/links" index={i} />
+                      <ProductCard product={item} pagePath="/links" config={config} index={i} />
                     </div>
                   ))}
                 </Carousel>
@@ -429,6 +429,7 @@ socialRoutes.get('/v/:slugOrCode', async (c) => {
               key={item.id}
               product={item}
               pagePath={path}
+              config={config}
               videoSlug={collection.slug}
               note={item.note}
               rank={idx + 1}

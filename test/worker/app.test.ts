@@ -448,4 +448,118 @@ describe('Cloudflare Worker + D1 + KV + R2 End-to-End Tests', () => {
     expect(row?.is_deal).toBe(0);
     expect(row?.deal_expires_at).toBeNull();
   });
+
+  it('audits normal links, bulk-updates official ML referral links, supports affiliate ingest and optional matt fallback', async () => {
+    // 1. /admin/afiliados renders monetization center
+    const affPage = await req('/admin/afiliados', { headers: { Cookie: adminCookie } });
+    expect(affPage.status).toBe(200);
+    const affHtml = await affPage.text();
+    expect(affHtml).toContain('Centro de Links Referidos de Mercado Libre Chile');
+    expect(affHtml).toContain('mercadolibre.cl/afiliados/linkbuilder');
+
+    // 2. /api/admin/affiliates/missing reports seed products that still have plain listado. links
+    const missingRes = await req('/api/admin/affiliates/missing?filter=missing', {
+      headers: { Authorization: 'Bearer test-ingest-token-2026' },
+    });
+    expect(missingRes.status).toBe(200);
+    const missingData = (await missingRes.json()) as {
+      ok: boolean;
+      stats: { total: number; verifiedOfficial: number; missingAffiliate: number; listadoUrls: number };
+      items: Array<{ id: string }>;
+    };
+    expect(missingData.ok).toBe(true);
+    expect(missingData.stats.missingAffiliate).toBeGreaterThan(0);
+
+    // 3. Rejects normal non-affiliate URL in bulk-update
+    const badBulk = await req('/api/admin/affiliates/bulk-update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-ingest-token-2026' },
+      body: JSON.stringify({
+        items: [{ id: 'prod-02', affiliateUrl: 'https://listado.mercadolibre.cl/lego-creator' }],
+      }),
+    });
+    const badBulkJson = (await badBulk.json()) as { updated: number; errors: string[] };
+    expect(badBulkJson.updated).toBe(0);
+    expect(badBulkJson.errors.length).toBe(1);
+
+    // 4. Accepts official meli.la link + individual product publicMlUrl on already-published product
+    const goodBulk = await req('/api/admin/affiliates/bulk-update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-ingest-token-2026' },
+      body: JSON.stringify({
+        items: [
+          {
+            id: 'prod-02',
+            publicMlUrl: 'https://www.mercadolibre.cl/p/MLC2410000002',
+            affiliateUrl: 'https://meli.la/2TestRef99',
+          },
+        ],
+      }),
+    });
+    expect(goodBulk.status).toBe(200);
+    const goodBulkJson = (await goodBulk.json()) as { ok: boolean; updated: number };
+    expect(goodBulkJson.ok).toBe(true);
+    expect(goodBulkJson.updated).toBe(1);
+
+    // 5. PATCH single product affiliate link works
+    const patchRes = await req('/api/admin/products/prod-03/links', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ affiliateUrl: 'https://mercadolibre.cl/sec/3PatchRef' }),
+    });
+    expect(patchRes.status).toBe(200);
+    expect(((await patchRes.json()) as { affiliateKind: string }).affiliateKind).toBe('short_official');
+
+    // 6. Ingesting a new product that already carries a verified affiliateUrl auto-publishes it with referral intact
+    const affIngest = await req('/api/admin/ingest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-ingest-token-2026' },
+      body: JSON.stringify({
+        source: 'bookmarklet',
+        mirrorMedia: false,
+        items: [
+          {
+            mlItemId: 'MLC55667788',
+            title: 'Termo Stanley Clásico 1L Original Verde',
+            publicMlUrl: 'https://www.mercadolibre.cl/p/MLC55667788',
+            affiliateUrl: 'https://mercadolibre.cl/sec/StanRef01',
+            priceClp: 49990,
+            originalPriceClp: 64990,
+            isFull: true,
+            sellerReputation: 'green',
+          },
+        ],
+      }),
+    });
+    expect(affIngest.status).toBe(200);
+    const stanRow = await env.DB.prepare(
+      `SELECT status, affiliate_url, slug FROM products WHERE ml_item_id = 'MLC55667788'`
+    ).first<{ status: string; affiliate_url: string; slug: string }>();
+    expect(stanRow?.status).toBe('published');
+    expect(stanRow?.affiliate_url).toBe('https://mercadolibre.cl/sec/StanRef01');
+
+    // 7. Enabling matt_word + matt_tool fallback appends tracking params to products without /sec/,
+    //    while keeping official /sec/ and meli.la links completely untouched
+    const saveSettings = await req('/api/admin/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        ml_affiliate_matt_word: 'diego_test',
+        ml_affiliate_matt_tool: '99112233',
+        ml_affiliate_auto_fallback: '1',
+      }),
+    });
+    expect(saveSettings.status).toBe(200);
+
+    // Product WITH official /sec/ link keeps its exact /sec/ URL on its main CTA
+    const prodWithRef = await (await req(`/producto/${stanRow!.slug}`)).text();
+    const mainCtaMatch = prodWithRef.match(/<a\s+href="([^"]+)"[^>]*data-main-cta/);
+    expect(mainCtaMatch?.[1]).toBe('https://mercadolibre.cl/sec/StanRef01');
+
+    // Product WITHOUT official link gets automatic fallback params on its main CTA
+    const prodWithoutRef = await (await req('/producto/pizarra-magica-lcd-10-pulgadas')).text();
+    const fallbackCtaMatch = prodWithoutRef.match(/<a\s+href="([^"]+)"[^>]*data-main-cta/);
+    expect(fallbackCtaMatch?.[1]).toContain('matt_word=diego_test');
+    expect(fallbackCtaMatch?.[1]).toContain('matt_tool=99112233');
+  });
 });

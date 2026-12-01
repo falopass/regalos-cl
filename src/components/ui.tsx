@@ -1,5 +1,6 @@
 import type { Child } from 'hono/jsx';
 import type { MlLiveListRow, ProductRow } from '../db/schema';
+import type { SiteConfig } from '../types';
 import { Mascot } from './Brand';
 import { Icon, type IconName } from './Icon';
 import { ProductCard } from './ProductCard';
@@ -79,11 +80,11 @@ export function CarouselItem({ children, wide = false }: { children: Child; wide
   );
 }
 
-export function ProductGrid({ items, pagePath, videoSlug, eagerCount = 2 }: { items: ProductRow[]; pagePath: string; videoSlug?: string; eagerCount?: number }) {
+export function ProductGrid({ items, pagePath, config, videoSlug, eagerCount = 2 }: { items: ProductRow[]; pagePath: string; config?: SiteConfig; videoSlug?: string; eagerCount?: number }) {
   return (
     <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
       {items.map((item, i) => (
-        <ProductCard key={item.id} product={item} pagePath={pagePath} videoSlug={videoSlug} index={i} eager={i < eagerCount} />
+        <ProductCard key={item.id} product={item} pagePath={pagePath} config={config} videoSlug={videoSlug} index={i} eager={i < eagerCount} />
       ))}
     </div>
   );

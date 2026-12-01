@@ -29,16 +29,21 @@ Abre:
 - Link-in-Bio TikTok/IG: `http://localhost:8787/links`
 - Panel Admin: `http://localhost:8787/admin` (clave definida en `ADMIN_PASSWORD` dentro de `.dev.vars`)
 
-## Scraping rápido
-Consulta **[SCRAPING.md](./SCRAPING.md)** para la guía completa (panel web, bookmarklet, CLI, API y flujo de afiliados).
+## Scraping y Links Referidos ML rápido
+Consulta **[SCRAPING.md](./SCRAPING.md)** para la guía completa (panel `/admin/afiliados`, `/admin/ingesta`, bookmarklet, CLI y flujo de afiliados).
 
 ```bash
-# Cargar credenciales locales y scrapear 20 productos en tendencia con fotos R2 + video:
-set -a && source .dev.vars && set +a
-pnpm scrape:trends --site=https://regalos-cl.ddiegosebastianbb.workers.dev --limit=20 --publish
+# 1. Scrapear fichas reales directo desde Mercado Libre Chile (guarda sesión en ./ml-profile):
+pnpm scrape:ml --mode=ofertas --headful --limit=120 --site=https://regalos-cl.ddiegosebastianbb.workers.dev
 
-# Scrapear términos puntuales:
-pnpm scrape:trends --site=https://regalos-cl.ddiegosebastianbb.workers.dev --query="peluche capibara,bloques magneticos" --publish
+# 2. O escalar vía 74 semillas + tendencias ML en vivo (2 variantes por búsqueda):
+pnpm scrape:trends --site=https://regalos-cl.ddiegosebastianbb.workers.dev --limit=60 --per-query=2
+
+# 3. Resolver URLs listado.mercadolibre.cl a fichas individuales /p/MLC...:
+pnpm scrape:resolve --site=https://regalos-cl.ddiegosebastianbb.workers.dev --headful
+
+# 4. Generar tus links referidos oficiales (/sec/ o meli.la) en bloques de 20 y guardarlos en D1:
+pnpm affiliate:sync --site=https://regalos-cl.ddiegosebastianbb.workers.dev --batch=20
 ```
 
 ## Despliegue en tu cuenta de Cloudflare

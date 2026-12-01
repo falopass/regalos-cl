@@ -1,14 +1,17 @@
 import { extractYouTubeId } from '../../packages/scraper/src/parser';
 import { AUDIENCE_MAP, formatClp } from '../db/taxonomy';
+import { resolveOutboundProductUrl } from '../lib/affiliate';
 import { formatRelativeTimeEs, formatRemainingDealTime } from '../lib/slug';
 import { toIsoOrNull } from '../lib/season';
 import type { ProductRow } from '../db/schema';
+import type { SiteConfig } from '../types';
 import { Icon } from './Icon';
 import { audienceVisual, TONES } from './theme';
 
 export interface ProductCardProps {
   product: ProductRow;
   pagePath: string;
+  config?: SiteConfig;
   videoSlug?: string;
   note?: string | null;
   rank?: number;
@@ -66,8 +69,8 @@ export function FavButton({ slug, title, class: className = '' }: { slug: string
   );
 }
 
-export function ProductCard({ product, pagePath, videoSlug, note, rank, index = 0, eager = false }: ProductCardProps) {
-  const targetUrl = product.affiliateUrl || product.publicMlUrl;
+export function ProductCard({ product, pagePath, config, videoSlug, note, rank, index = 0, eager = false }: ProductCardProps) {
+  const targetUrl = resolveOutboundProductUrl(product, config);
   const remaining = product.isDeal ? formatRemainingDealTime(product.dealExpiresAt) : null;
   const expiresIso = remaining ? toIsoOrNull(product.dealExpiresAt) : null;
   const checkedAgo = formatRelativeTimeEs(product.lastCheckedAt);

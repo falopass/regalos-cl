@@ -19,6 +19,7 @@ import {
   isAdminAuthenticated,
   verifyAdminPassword,
 } from '../lib/auth';
+import { classifyAffiliateUrl, isEligibleProductUrlForLinkbuilder } from '../lib/affiliate';
 import { formatRelativeTimeEs } from '../lib/slug';
 import type { Env, SiteConfig } from '../types';
 
@@ -28,17 +29,20 @@ function AdminShell({
   config,
   activeTab,
   pendingCount = 0,
+  missingAffiliateCount = 0,
   title,
   children,
 }: {
   config: SiteConfig;
   activeTab: string;
   pendingCount?: number;
+  missingAffiliateCount?: number;
   title: string;
   children?: Child;
 }) {
   const navItems = [
     { id: 'dashboard', href: '/admin', label: 'Analítica' },
+    { id: 'afiliados', href: '/admin/afiliados', label: `Links Referidos ML${missingAffiliateCount > 0 ? ` (${missingAffiliateCount})` : ''}` },
     { id: 'ingesta', href: '/admin/ingesta', label: `Bandeja Scraping${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
     { id: 'productos', href: '/admin/productos', label: 'Catálogo' },
     { id: 'videos', href: '/admin/videos', label: 'Videos TikTok/IG' },
@@ -195,20 +199,43 @@ async function getPendingCount(env: Env): Promise<number> {
   return Number(row?.cnt || 0);
 }
 
+async function getAffiliateAuditCounts(env: Env): Promise<{ total: number; official: number; missing: number; listado: number; ready: number }> {
+  const rows = await env.DB.prepare(`SELECT public_ml_url, affiliate_url FROM products WHERE status IN ('published', 'pending_link')`).all<{
+    public_ml_url: string;
+    affiliate_url: string | null;
+  }>();
+  const list = rows.results || [];
+  let official = 0;
+  let missing = 0;
+  let listado = 0;
+  let ready = 0;
+  for (const r of list) {
+    const kind = classifyAffiliateUrl(r.affiliate_url);
+    const hasOfficial = kind === 'short_official' || kind === 'social_list';
+    const eligible = isEligibleProductUrlForLinkbuilder(r.public_ml_url);
+    if (hasOfficial) official++;
+    else missing++;
+    if (!eligible && (r.public_ml_url || '').includes('listado.mercadolibre')) listado++;
+    if (!hasOfficial && eligible) ready++;
+  }
+  return { total: list.length, official, missing, listado, ready };
+}
+
 // 1. Dashboard & Analítica
 adminUiRoutes.get('/', async (c) => {
   const days = Math.min(90, Math.max(1, Number(c.req.query('days') || 7)));
-  const [config, stats, pendingCount, runs] = await Promise.all([
+  const [config, stats, pendingCount, affAudit, runs] = await Promise.all([
     getSiteConfig(c.env),
     getAnalyticsSummary(c.env, days),
     getPendingCount(c.env),
+    getAffiliateAuditCounts(c.env),
     getRecentScrapeRuns(c.env, 5),
   ]);
 
   const maxDayVal = Math.max(1, ...stats.byDay.map((d) => Math.max(Number(d.views), Number(d.clicks))));
 
   return c.html(
-    <AdminShell config={config} activeTab="dashboard" pendingCount={pendingCount} title="Analítica">
+    <AdminShell config={config} activeTab="dashboard" pendingCount={pendingCount} missingAffiliateCount={affAudit.missing} title="Analítica">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 class="font-display text-2xl font-extrabold text-zinc-950">Resumen y Analítica</h1>
@@ -226,6 +253,26 @@ adminUiRoutes.get('/', async (c) => {
           ))}
         </div>
       </div>
+
+      {/* Banner de Monetización / Links Referidos ML */}
+      {affAudit.missing > 0 && (
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
+          <div>
+            <div class="text-xs font-extrabold uppercase text-amber-900">
+              ⚠ Tienes {affAudit.missing} de {affAudit.total} productos con link normal ($0 comisión)
+            </div>
+            <p class="mt-0.5 text-xs text-amber-800">
+              Con link referido oficial (/sec/ o meli.la): <strong>{affAudit.official}</strong> · Listos para Linkbuilder (/p/MLC): <strong>{affAudit.ready}</strong> · URLs listado. por resolver: <strong>{affAudit.listado}</strong>.
+            </p>
+          </div>
+          <a
+            href="/admin/afiliados"
+            class="rounded-xl bg-zinc-950 px-4 py-2 text-xs font-extrabold text-white hover:bg-rose-600"
+          >
+            Convertir a mis links referidos →
+          </a>
+        </div>
+      )}
 
       {/* KPIs */}
       <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -404,22 +451,396 @@ adminUiRoutes.get('/', async (c) => {
   );
 });
 
-// 2. Bandeja de Scraping + Pegado masivo de links de afiliado + Bookmarklet + CLI
+// 2. Centro de Links Referidos Mercado Libre Chile
+adminUiRoutes.get('/afiliados', async (c) => {
+  const filter = c.req.query('filter') || 'missing'; // missing | ready | listado | all
+  const db = getDb(c.env);
+  const [config, allRows, pendingCount] = await Promise.all([
+    getSiteConfig(c.env),
+    db.select().from(products).orderBy(desc(products.trendScore), desc(products.updatedAt)).limit(500),
+    getPendingCount(c.env),
+  ]);
+
+  let official = 0;
+  let tagged = 0;
+  let missing = 0;
+  let listado = 0;
+  let ready = 0;
+
+  const enriched = allRows.map((p) => {
+    const kind = classifyAffiliateUrl(p.affiliateUrl);
+    const hasOfficial = kind === 'short_official' || kind === 'social_list';
+    const hasTagged = kind === 'tagged_params';
+    const eligible = isEligibleProductUrlForLinkbuilder(p.publicMlUrl);
+    const isListado = !eligible && (p.publicMlUrl || '').includes('listado.mercadolibre');
+    if (hasOfficial) official++;
+    else if (hasTagged) tagged++;
+    else missing++;
+    if (isListado) listado++;
+    if (!hasOfficial && eligible) ready++;
+    return { ...p, affiliateKind: kind, hasOfficial, hasTagged, eligible, isListado };
+  });
+
+  const rows = enriched.filter((r) => {
+    if (filter === 'all') return true;
+    if (filter === 'listado') return r.isListado;
+    if (filter === 'ready') return !r.hasOfficial && r.eligible;
+    return !r.hasOfficial;
+  });
+
+  const resolveCmd = `pnpm scrape:resolve --site=${config.siteUrl} --headful`;
+  const syncCmd = `pnpm affiliate:sync --site=${config.siteUrl}`;
+
+  return c.html(
+    <AdminShell
+      config={config}
+      activeTab="afiliados"
+      pendingCount={pendingCount}
+      missingAffiliateCount={missing + tagged}
+      title="Links Referidos ML"
+    >
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 class="font-display text-2xl font-extrabold text-zinc-950">Centro de Links Referidos de Mercado Libre Chile</h1>
+          <p class="mt-0.5 text-xs text-zinc-600">
+            Convierte todos tus productos (ya publicados y en bandeja) a tus enlaces oficiales de referido (<code class="font-mono">mercadolibre.cl/sec/...</code> o <code class="font-mono">meli.la/...</code>) para cobrar comisiones reales.
+          </p>
+        </div>
+        <a
+          href="https://www.mercadolibre.cl/afiliados/linkbuilder"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
+        >
+          Abrir Generador de Links ML ↗
+        </a>
+      </div>
+
+      {/* KPIs */}
+      <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+          <div class="text-[11px] font-bold uppercase text-emerald-800">Con link oficial (/sec/ o meli.la)</div>
+          <div class="mt-1 font-display text-2xl font-extrabold text-emerald-700">
+            {official} <span class="text-sm font-bold text-emerald-600">/ {allRows.length}</span>
+          </div>
+        </div>
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4">
+          <div class="text-[11px] font-bold uppercase text-rose-800">Sin link referido ($0 comisión)</div>
+          <div class="mt-1 font-display text-2xl font-extrabold text-rose-700">{missing}</div>
+        </div>
+        <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+          <div class="text-[11px] font-bold uppercase text-sky-800">Listos para Linkbuilder (/p/MLC)</div>
+          <div class="mt-1 font-display text-2xl font-extrabold text-sky-700">{ready}</div>
+        </div>
+        <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <div class="text-[11px] font-bold uppercase text-amber-800">URLs listado. (requieren ficha ML)</div>
+          <div class="mt-1 font-display text-2xl font-extrabold text-amber-700">{listado}</div>
+        </div>
+      </div>
+
+      {/* Guía rápida: Por qué listado. necesita ficha individual + CLI semi-automático */}
+      <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <div class="text-xs font-extrabold uppercase text-amber-900">
+            Regla clave de Mercado Libre Afiliados Chile
+          </div>
+          <p class="mt-1 text-xs leading-relaxed text-zinc-700">
+            El Generador de Links de Mercado Libre paga comisiones solo por <strong>fichas individuales de producto</strong> (<code class="font-mono">/p/MLC...</code> o <code class="font-mono">articulo.mercadolibre.cl/MLC-...</code>) o tus <strong>Listas de Afiliado</strong> (<code class="font-mono">/social/...</code>). Las URLs de búsqueda (<code class="font-mono">listado.mercadolibre.cl/...</code>) NO generan comisión.
+          </p>
+          <p class="mt-2 text-xs text-zinc-700">
+            <strong>Flujo rápido desde tu PC en Chile (con tu sesión de ML):</strong>
+          </p>
+          <pre class="mt-1.5 overflow-x-auto rounded-lg bg-zinc-950 p-2.5 font-mono text-[11px] text-emerald-300">{`# 1) Convertir URLs listado. a fichas individuales /p/MLC...\n${resolveCmd}\n\n# 2) Generar tus links /sec/ en bloques de 20 directo en ML Linkbuilder:\n${syncCmd}`}</pre>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-copy-text={resolveCmd}
+              class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-800 hover:bg-amber-100"
+            >
+              Copiar paso 1 (resolve)
+            </button>
+            <button
+              type="button"
+              data-copy-text={syncCmd}
+              class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-800 hover:bg-amber-100"
+            >
+              Copiar paso 2 (affiliate:sync)
+            </button>
+          </div>
+        </div>
+
+        {/* Detector automático de matt_word y matt_tool + Respaldo automático opcional */}
+        <div class="rounded-2xl border border-zinc-200 bg-white p-4">
+          <div class="text-xs font-extrabold uppercase text-zinc-800">
+            Respaldo automático opcional (matt_word + matt_tool)
+          </div>
+          <p class="mt-1 text-xs text-zinc-600">
+            Pega <strong>1 enlace cualquiera generado en tu Central de Afiliados</strong> (ideal la URL final con <code class="font-mono">matt_word</code> y <code class="font-mono">matt_tool</code> o un link <code class="font-mono">/sec/</code>) para detectar tus parámetros y evitar clics sin atribución mientras generas los links cortos oficiales.
+          </p>
+          <div class="mt-2.5 flex gap-2">
+            <input
+              id="inspect-sample-link"
+              type="url"
+              placeholder="https://mercadolibre.cl/sec/... o URL expandida con matt_word=..."
+              class="flex-1 rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 font-mono text-xs"
+            />
+            <button
+              type="button"
+              id="btn-inspect-affiliate-link"
+              class="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-rose-600"
+            >
+              Detectar
+            </button>
+          </div>
+          <form id="form-affiliate-settings" class="mt-3 space-y-2 text-xs">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-bold text-zinc-700">matt_word (tu cuenta/etiqueta)</label>
+                <input
+                  name="ml_affiliate_matt_word"
+                  id="input-matt-word"
+                  value={config.affiliateMattWord}
+                  placeholder="ej: diego_regalos"
+                  class="mt-0.5 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label class="font-bold text-zinc-700">matt_tool (ID herramienta ML)</label>
+                <input
+                  name="ml_affiliate_matt_tool"
+                  id="input-matt-tool"
+                  value={config.affiliateMattTool}
+                  placeholder="ej: 12345678"
+                  class="mt-0.5 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 font-mono text-xs"
+                />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="font-bold text-zinc-700">Etiqueta preferida en Linkbuilder</label>
+                <input
+                  name="ml_affiliate_tag"
+                  value={config.affiliateTag}
+                  placeholder="regalojusto"
+                  class="mt-0.5 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label class="font-bold text-zinc-700">Tu Mi Página ML (/social/...)</label>
+                <input
+                  name="ml_affiliate_profile_url"
+                  value={config.affiliateProfileUrl}
+                  placeholder="https://www.mercadolibre.cl/social/..."
+                  class="mt-0.5 w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 font-mono text-xs"
+                />
+              </div>
+            </div>
+            <label class="flex items-start gap-2 pt-1 font-semibold text-zinc-700">
+              <input
+                type="checkbox"
+                name="ml_affiliate_auto_fallback"
+                checked={config.affiliateAutoFallback}
+                class="mt-0.5"
+              />
+              <span>
+                Activar respaldo automático con <code class="font-mono">matt_word</code> + <code class="font-mono">matt_tool</code> en productos sin link corto <code class="font-mono">/sec/</code> (los links <code class="font-mono">/sec/</code> oficiales siempre tienen prioridad).
+              </span>
+            </label>
+            <button
+              type="submit"
+              class="w-full rounded-xl bg-emerald-600 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+            >
+              Guardar configuración de afiliado ML
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Conversor masivo en el navegador */}
+      <div class="mt-6 rounded-2xl border border-zinc-200 bg-white p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'missing', label: `Sin link oficial (${missing + tagged})` },
+              { id: 'ready', label: `Listos Linkbuilder /p/MLC (${ready})` },
+              { id: 'listado', label: `URLs listado. (${listado})` },
+              { id: 'all', label: `Todos (${allRows.length})` },
+            ].map((tab) => (
+              <a
+                key={tab.id}
+                href={`/admin/afiliados?filter=${tab.id}`}
+                class={`rounded-lg px-3 py-1.5 text-xs font-extrabold ${
+                  filter === tab.id ? 'bg-zinc-950 text-white' : 'border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
+                }`}
+              >
+                {tab.label}
+              </a>
+            ))}
+          </div>
+          {rows.length > 0 && (
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                id="btn-copy-aff-batch"
+                class="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-sky-700"
+              >
+                1. Copiar primeras 25 URLs para Linkbuilder
+              </button>
+            </div>
+          )}
+        </div>
+
+        {rows.length > 0 && (
+          <div class="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+            <label for="aff-bulk-paste" class="block text-xs font-extrabold text-sky-950">
+              2. Pega aquí tus links generados en Mercado Libre (<code class="font-mono">mercadolibre.cl/sec/...</code> o <code class="font-mono">meli.la/...</code>, 1 por línea en orden). Tip: también puedes hacer clic en tu Bookmarklet estando dentro de Linkbuilder para copiarlos todos en 1 clic.
+            </label>
+            <textarea
+              id="aff-bulk-paste"
+              rows={4}
+              placeholder={'https://mercadolibre.cl/sec/...\nhttps://meli.la/...'}
+              class="mt-2 w-full rounded-xl border border-sky-200 bg-white p-2.5 font-mono text-xs"
+            ></textarea>
+            <div class="mt-2.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="btn-aff-fill-rows"
+                class="rounded-xl border border-sky-400 bg-white px-3.5 py-2 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
+              >
+                Rellenar filas automáticamente
+              </button>
+              <label class="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-bold text-zinc-700">
+                <input type="checkbox" id="aff-publish-pending" checked /> Publicar si estaban en bandeja
+              </label>
+              <button
+                type="button"
+                id="btn-aff-save-bulk"
+                class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+              >
+                3. Guardar todos los links rellenados
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div class="mt-4 space-y-2.5" id="aff-product-list">
+          {rows.length === 0 ? (
+            <p class="rounded-xl bg-emerald-50 p-6 text-center text-sm font-bold text-emerald-800">
+              ¡Excelente! No hay productos pendientes en este filtro.
+            </p>
+          ) : (
+            rows.map((item, idx) => (
+              <div
+                key={item.id}
+                data-aff-row={item.id}
+                data-public-url={item.publicMlUrl}
+                class="rounded-2xl border border-zinc-200 p-3.5"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-zinc-900 text-[11px] font-extrabold text-white">
+                      {idx + 1}
+                    </span>
+                    {item.imageUrl && (
+                      <img src={item.imageUrl} alt="" class="h-10 w-10 shrink-0 rounded-lg border border-zinc-200 bg-white object-contain p-0.5" loading="lazy" />
+                    )}
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-bold text-xs text-zinc-950 truncate">{item.title}</span>
+                        <span class="text-xs font-extrabold text-zinc-700">{formatClp(item.priceClp)}</span>
+                        <span class={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${item.status === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {item.status}
+                        </span>
+                        {item.hasOfficial ? (
+                          <span class="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                            ✓ Referido oficial
+                          </span>
+                        ) : item.hasTagged ? (
+                          <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-800">
+                            ⚡ Tagged matt
+                          </span>
+                        ) : (
+                          <span class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                            ⚠ Sin referido ($0)
+                          </span>
+                        )}
+                        {item.eligible ? (
+                          <span class="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700">
+                            Ficha ML ✓
+                          </span>
+                        ) : (
+                          <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                            URL listado.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0 text-xs">
+                    <a
+                      href={item.publicMlUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="font-bold text-sky-600 hover:underline"
+                    >
+                      Abrir en ML ↗
+                    </a>
+                    <button
+                      type="button"
+                      data-save-aff-row={item.id}
+                      class="rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-emerald-600"
+                    >
+                      Guardar fila
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label class="text-[10px] font-bold uppercase text-zinc-500">URL producto ML (ficha /p/MLC...)</label>
+                    <input
+                      type="url"
+                      data-aff-public
+                      value={item.publicMlUrl}
+                      class="mt-0.5 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <label class="text-[10px] font-bold uppercase text-zinc-500">Tu link referido ML (/sec/... o meli.la/...)</label>
+                    <input
+                      type="url"
+                      data-aff-url
+                      value={item.hasOfficial || item.hasTagged ? item.affiliateUrl || '' : ''}
+                      placeholder="https://mercadolibre.cl/sec/... o https://meli.la/..."
+                      class="mt-0.5 w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 font-mono text-[11px] focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </AdminShell>
+  );
+});
+
+// 3. Bandeja de Scraping + Pegado masivo de links de afiliado + Bookmarklet + CLI
 adminUiRoutes.get('/ingesta', async (c) => {
   const db = getDb(c.env);
-  const [config, pending, runs, trends] = await Promise.all([
+  const [config, pending, affAudit, runs, trends] = await Promise.all([
     getSiteConfig(c.env),
     db.select().from(products).where(eq(products.status, 'pending_link')).orderBy(desc(products.trendScore), desc(products.discountPct)),
+    getAffiliateAuditCounts(c.env),
     getRecentScrapeRuns(c.env, 10),
     getMarketTrends(c.env, 24),
   ]);
 
   const token = c.env.INGEST_TOKEN || 'local-dev-ingest-token-regalos-cl-2026';
   const bookmarkletHref = buildBookmarkletCode(config.siteUrl, token);
-  const cliCmd = `pnpm scrape:trends --site=${config.siteUrl} --token=${token}`;
+  const cliCmd = `pnpm scrape:trends --site=${config.siteUrl} --limit=60 --per-query=2`;
 
   return c.html(
-    <AdminShell config={config} activeTab="ingesta" pendingCount={pending.length} title="Bandeja Scraping">
+    <AdminShell config={config} activeTab="ingesta" pendingCount={pending.length} missingAffiliateCount={affAudit.missing} title="Bandeja Scraping">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 class="font-display text-2xl font-extrabold text-zinc-950">Bandeja de Ofertas Scrapeadas</h1>
@@ -463,7 +884,14 @@ adminUiRoutes.get('/ingesta', async (c) => {
               id="btn-scrape-top-trends"
               class="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-rose-700"
             >
-              Scrapear Top 4 Tendencias (Fotos + Video)
+              Scrapear +6 nuevos (Fotos + Video)
+            </button>
+            <button
+              type="button"
+              id="btn-scrape-more-variants"
+              class="rounded-xl bg-zinc-950 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-600"
+            >
+              Scrapear +12 nuevos (2 variantes)
             </button>
           </div>
         </div>
@@ -530,7 +958,7 @@ adminUiRoutes.get('/ingesta', async (c) => {
         <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
           <div class="text-xs font-extrabold uppercase text-amber-900">Modo 1 · Bookmarklet 1-Clic ($0)</div>
           <p class="mt-1 text-xs text-zinc-700">
-            Arrastra este botón a tu barra de marcadores. Cuando abras <code class="font-mono">mercadolibre.cl/ofertas</code> o cualquier producto en tu Chrome en Chile, hazle clic y enviará las ofertas directo aquí (sin bloqueo de datacenter).
+            Arrastra este botón a tu barra de marcadores. Funciona en <strong>4 lugares</strong>: (1) <code class="font-mono">mercadolibre.cl/ofertas</code> o listados (hasta 80 ítems), (2) fichas de producto (detecta tu link de la Barra de Afiliados), (3) tus listas <code class="font-mono">/social/...</code>, y (4) en <code class="font-mono">/afiliados/linkbuilder</code> copia todos tus links generados en orden.
           </p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
             <a
@@ -770,17 +1198,18 @@ adminUiRoutes.get('/ingesta', async (c) => {
   );
 });
 
-// 3. Gestor de Catálogo
+// 4. Gestor de Catálogo
 adminUiRoutes.get('/productos', async (c) => {
   const db = getDb(c.env);
-  const [config, allProducts, pendingCount] = await Promise.all([
+  const [config, allProducts, pendingCount, affAudit] = await Promise.all([
     getSiteConfig(c.env),
-    db.select().from(products).orderBy(desc(products.updatedAt)).limit(150),
+    db.select().from(products).orderBy(desc(products.updatedAt)).limit(500),
     getPendingCount(c.env),
+    getAffiliateAuditCounts(c.env),
   ]);
 
   return c.html(
-    <AdminShell config={config} activeTab="productos" pendingCount={pendingCount} title="Catálogo">
+    <AdminShell config={config} activeTab="productos" pendingCount={pendingCount} missingAffiliateCount={affAudit.missing} title="Catálogo">
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Formulario alta rápida */}
         <div class="rounded-2xl border border-zinc-200 bg-white p-5 lg:col-span-1">
@@ -894,6 +1323,9 @@ adminUiRoutes.get('/productos', async (c) => {
                     const g = JSON.parse(p.galleryJson || '[]');
                     if (Array.isArray(g) && g.length > photoCount) photoCount = g.length;
                   } catch {}
+                  const affKind = classifyAffiliateUrl(p.affiliateUrl);
+                  const hasOfficialAff = affKind === 'short_official' || affKind === 'social_list';
+                  const hasTaggedAff = affKind === 'tagged_params';
                   return (
                   <tr key={p.id}>
                     <td class="py-2.5 pr-3">
@@ -911,19 +1343,42 @@ adminUiRoutes.get('/productos', async (c) => {
                     </td>
                     <td class="py-2.5 text-right font-bold">{formatClp(p.priceClp)}</td>
                     <td class="py-2.5">
-                      <span
-                        class={`rounded px-2 py-0.5 text-[10px] font-extrabold ${
-                          p.status === 'published'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : p.status === 'pending_link'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-zinc-100 text-zinc-700'
-                        }`}
-                      >
-                        {p.status}
-                      </span>
+                      <div class="flex flex-col items-start gap-1">
+                        <span
+                          class={`rounded px-2 py-0.5 text-[10px] font-extrabold ${
+                            p.status === 'published'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : p.status === 'pending_link'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-zinc-100 text-zinc-700'
+                          }`}
+                        >
+                          {p.status}
+                        </span>
+                        {hasOfficialAff ? (
+                          <span class="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                            ✓ Referido ML
+                          </span>
+                        ) : hasTaggedAff ? (
+                          <span class="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-800">
+                            ⚡ Tagged matt
+                          </span>
+                        ) : (
+                          <span class="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                            ⚠ Sin referido
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td class="py-2.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        data-quick-aff-id={p.id}
+                        data-quick-aff-current={hasOfficialAff || hasTaggedAff ? p.affiliateUrl || '' : ''}
+                        class="mr-2 font-bold text-emerald-700 hover:underline"
+                      >
+                        Link referido
+                      </button>
                       {p.status === 'published' && (
                         <a href={`/producto/${p.slug}`} target="_blank" class="mr-2 font-bold text-sky-600 hover:underline">
                           Ver

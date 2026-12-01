@@ -24,10 +24,17 @@ export function getDb(env: Env) {
 
 const DEFAULT_SCRAPER_TARGETS = [
   'https://www.mercadolibre.cl/ofertas',
-  'https://www.mercadolibre.cl/mas-vendidos/MLC1132',
-  'https://www.mercadolibre.cl/mas-vendidos/MLC1384',
-  'https://www.mercadolibre.cl/mas-vendidos/MLC1574',
-  'https://www.mercadolibre.cl/mas-vendidos/MLC1246',
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1132', // Juegos y Juguetes
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1384', // Bebés
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1574', // Hogar y Muebles
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1246', // Belleza y Cuidado Personal
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1000', // Electrónica, Audio y Video
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1144', // Consolas y Videojuegos
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1276', // Deportes y Fitness
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1071', // Animales y Mascotas
+  'https://www.mercadolibre.cl/mas-vendidos/MLC5726', // Electrodomésticos
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1747', // Herramientas
+  'https://www.mercadolibre.cl/mas-vendidos/MLC3937', // Joyas y Relojes
 ];
 
 export async function getSiteConfig(env: Env): Promise<SiteConfig> {
@@ -66,6 +73,11 @@ export async function getSiteConfig(env: Env): Promise<SiteConfig> {
     affiliateDisclosure:
       map.get('affiliate_disclosure') ||
       'Algunos enlaces son de afiliado de Mercado Libre Chile: si compras a través de ellos, recibimos una comisión sin costo adicional para ti. Los precios y stock pueden cambiar en Mercado Libre.',
+    affiliateMattWord: map.get('ml_affiliate_matt_word') || '',
+    affiliateMattTool: map.get('ml_affiliate_matt_tool') || '',
+    affiliateTag: map.get('ml_affiliate_tag') || 'regalojusto',
+    affiliateAutoFallback: map.get('ml_affiliate_auto_fallback') === '1',
+    affiliateProfileUrl: map.get('ml_affiliate_profile_url') || '',
     scraperTargets,
   };
 }

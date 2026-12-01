@@ -38,5 +38,10 @@ export interface SiteConfig {
   tiktokUrl: string;
   instagramUrl: string;
   affiliateDisclosure: string;
+  affiliateMattWord: string;
+  affiliateMattTool: string;
+  affiliateTag: string;
+  affiliateAutoFallback: boolean;
+  affiliateProfileUrl: string;
   scraperTargets: string[];
 }

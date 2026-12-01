@@ -4,10 +4,35 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
   const fn = `(() => {
     try {
       const h = location.hostname;
-      if (!h.includes('mercadolibre.cl')) {
-        alert('Abre primero un producto o listado de mercadolibre.cl para capturarlo.');
+      if (!h.includes('mercadolibre.cl') && !h.includes('mercadolibre.com')) {
+        alert('Abre primero un producto, listado o el Generador de Links en mercadolibre.cl.');
         return;
       }
+
+      const affRegex = /https?:\\/\\/(?:(?:www\\.)?mercadolibre\\.cl\\/sec\\/[A-Za-z0-9_-]{4,}|meli\\.la\\/[A-Za-z0-9_-]{4,})/gi;
+
+      if (/\\/afiliados/i.test(location.pathname)) {
+        const found = [];
+        const addMatches = (s) => {
+          if (!s) return;
+          const m = String(s).match(affRegex);
+          if (m) m.forEach((u) => { if (!found.includes(u)) found.push(u); });
+        };
+        document.querySelectorAll('textarea, input').forEach((el) => addMatches(el.value));
+        document.querySelectorAll('a[href]').forEach((el) => addMatches(el.href));
+        addMatches(document.body.innerText);
+        if (found.length === 0) {
+          alert('No se detectaron links generados (/sec/ o meli.la) todavía. Genera el lote primero y vuelve a pulsar el marcador.');
+          return;
+        }
+        navigator.clipboard.writeText(found.join('\\n')).then(() => {
+          alert('¡Copiamos ' + found.length + ' links de afiliado al portapapeles en orden! Pégalos ahora en /admin/afiliados.');
+        }).catch(() => {
+          prompt('Copia tus ' + found.length + ' links de afiliado:', found.join('\\n'));
+        });
+        return;
+      }
+
       const q = (s, root = document) => root.querySelector(s);
       const txt = (s, root = document) => (q(s, root)?.textContent || '').replace(/\\s+/g, ' ').trim();
       const num = (s) => parseInt(String(s || '').replace(/[^\\d]/g, ''), 10) || 0;
@@ -17,11 +42,11 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
       };
 
       const items = [];
-      const cards = Array.from(document.querySelectorAll('.poly-card, .promotion-item, .ui-search-layout__item'));
+      const cards = Array.from(document.querySelectorAll('.poly-card, .promotion-item, .ui-search-layout__item, [class*="social-card"], [class*="product-card"]'));
 
       if (cards.length > 0 && !q('h1.ui-pdp-title')) {
         const seenIds = new Set();
-        for (const card of cards.slice(0, 40)) {
+        for (const card of cards.slice(0, 80)) {
           const link = q('a[href*="mercadolibre.cl"]', card);
           if (!link) continue;
           const url = link.href.split('#')[0];
@@ -29,7 +54,7 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
           if (!mlM) continue;
           const mlItemId = ('MLC' + mlM[2]).toUpperCase();
           if (seenIds.has(mlItemId)) continue;
-          const title = txt('.poly-component__title, .promotion-item__title, .ui-search-item__title', card) || link.title || link.textContent.trim();
+          const title = txt('.poly-component__title, .promotion-item__title, .ui-search-item__title, h2, h3', card) || link.title || link.textContent.trim();
           const prev = q('s.andes-money-amount--previous .andes-money-amount__fraction', card);
           const originalPriceClp = prev ? num(prev.textContent) : undefined;
           const allFracs = Array.from(card.querySelectorAll('.andes-money-amount__fraction')).filter((el) => !el.closest('s'));
@@ -40,10 +65,12 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
           const discountPct = disc || (originalPriceClp && originalPriceClp > priceClp ? Math.round(((originalPriceClp - priceClp) / originalPriceClp) * 100) : 0);
           const imgEl = q('img', card);
           const imageUrl = upgradeImg(imgEl?.getAttribute('data-src') || imgEl?.getAttribute('src') || '');
+          const cardAff = (card.innerHTML.match(affRegex) || [])[0] || undefined;
           items.push({
             mlItemId,
             title: title.slice(0, 180),
             publicMlUrl: url,
+            affiliateUrl: cardAff,
             imageUrl: imageUrl || undefined,
             galleryImages: imageUrl ? [imageUrl] : undefined,
             priceClp,
@@ -98,6 +125,18 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
           }
         }
 
+        let detectedAff = '';
+        document.querySelectorAll('input, textarea').forEach((el) => {
+          if (!detectedAff && el.value) {
+            const m = String(el.value).match(affRegex);
+            if (m) detectedAff = m[0];
+          }
+        });
+        if (!detectedAff) {
+          const bodyAff = (document.body.innerText || '').match(affRegex);
+          if (bodyAff) detectedAff = bodyAff[0];
+        }
+
         const bodyTxt = document.body.innerText || '';
         const soldM = bodyTxt.match(/(\\+\\d[\\d.,]*(?:\\s*mil)?\\s+vendidos?)/i);
         const mlMatch = (location.href + ' ' + document.documentElement.innerHTML).match(/\\b(MLC)-?(\\d{6,})\\b/i);
@@ -112,6 +151,7 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
             mlItemId,
             title: title.slice(0, 180),
             publicMlUrl: location.href.split('#')[0],
+            affiliateUrl: detectedAff || undefined,
             imageUrl: galleryImages[0] || undefined,
             galleryImages,
             videoUrl: videoUrl || undefined,
@@ -150,7 +190,8 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
         .then((r) => r.json())
         .then((res) => {
           if (res.ok) {
-            alert('¡Capturados en RegaloJusto! Nuevos en bandeja: ' + res.queued + ', Actualizados: ' + res.updated);
+            const withAff = items.filter((i) => i.affiliateUrl).length;
+            alert('¡Capturados en RegaloJusto! Nuevos: ' + res.queued + ', Actualizados: ' + res.updated + (withAff > 0 ? ', con link referido: ' + withAff : ''));
           } else {
             alert('Error al enviar: ' + (res.error || JSON.stringify(res)));
           }

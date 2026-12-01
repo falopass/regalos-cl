@@ -96,22 +96,213 @@ function initAdmin() {
     }
   });
 
-  // Scrapear Top 4 Tendencias (fotos + galería + video + R2)
+  // Scrapear +6 nuevos (fotos + galería + video + R2, saltando ya existentes)
   const btnScrapeTop = document.getElementById('btn-scrape-top-trends') as HTMLButtonElement | null;
   btnScrapeTop?.addEventListener('click', async () => {
     btnScrapeTop.disabled = true;
-    btnScrapeTop.textContent = 'Scrapeando fotos y videos...';
+    btnScrapeTop.textContent = 'Scrapeando 6 nuevos...';
     try {
       const res = await apiJson('/api/admin/trends/scrape', {
         method: 'POST',
-        body: JSON.stringify({ count: 4, autoPublish: false }),
+        body: JSON.stringify({ count: 6, perQuery: 1, skipExisting: true, autoPublish: false }),
       });
       showToast(`Listo: ${res.queued} nuevos en bandeja, ${res.updated} actualizados, ${res.mirroredImages || 0} fotos en R2.`);
       setTimeout(() => window.location.reload(), 900);
     } catch (e) {
       showToast((e as Error).message, true);
       btnScrapeTop.disabled = false;
-      btnScrapeTop.textContent = 'Scrapear Top 4 Tendencias (Fotos + Video)';
+      btnScrapeTop.textContent = 'Scrapear +6 nuevos (Fotos + Video)';
+    }
+  });
+
+  // Scrapear +12 nuevos (6 búsquedas x 2 variantes distintas)
+  const btnScrapeMore = document.getElementById('btn-scrape-more-variants') as HTMLButtonElement | null;
+  btnScrapeMore?.addEventListener('click', async () => {
+    btnScrapeMore.disabled = true;
+    btnScrapeMore.textContent = 'Scrapeando hasta 12 nuevos...';
+    try {
+      const res = await apiJson('/api/admin/trends/scrape', {
+        method: 'POST',
+        body: JSON.stringify({ count: 6, perQuery: 2, skipExisting: true, autoPublish: false }),
+      });
+      showToast(`Listo: ${res.queued} nuevos en bandeja, ${res.updated} actualizados, ${res.mirroredImages || 0} fotos en R2.`);
+      setTimeout(() => window.location.reload(), 900);
+    } catch (e) {
+      showToast((e as Error).message, true);
+      btnScrapeMore.disabled = false;
+      btnScrapeMore.textContent = 'Scrapear +12 nuevos (2 variantes)';
+    }
+  });
+
+  // === CENTRO DE LINKS REFERIDOS ML (/admin/afiliados) ===
+  const btnInspectAff = document.getElementById('btn-inspect-affiliate-link') as HTMLButtonElement | null;
+  btnInspectAff?.addEventListener('click', async () => {
+    const input = document.getElementById('inspect-sample-link') as HTMLInputElement | null;
+    const url = input?.value.trim() || '';
+    if (!url) {
+      showToast('Pega primero 1 enlace generado en tu Central de Afiliados.', true);
+      return;
+    }
+    btnInspectAff.disabled = true;
+    btnInspectAff.textContent = 'Detectando...';
+    try {
+      const res = await apiJson('/api/admin/affiliates/inspect-link', {
+        method: 'POST',
+        body: JSON.stringify({ url }),
+      });
+      const wordInput = document.getElementById('input-matt-word') as HTMLInputElement | null;
+      const toolInput = document.getElementById('input-matt-tool') as HTMLInputElement | null;
+      if (res.mattWord && wordInput) wordInput.value = String(res.mattWord);
+      if (res.mattTool && toolInput) toolInput.value = String(res.mattTool);
+      if (res.mattWord && res.mattTool) {
+        showToast(`¡Detectados! matt_word=${res.mattWord} · matt_tool=${res.mattTool}. Pulsa Guardar.`);
+      } else {
+        showToast(String(res.error || 'Link válido, pero no expuso matt_word/matt_tool en redirect.'), true);
+      }
+    } catch (e) {
+      showToast((e as Error).message, true);
+    } finally {
+      btnInspectAff.disabled = false;
+      btnInspectAff.textContent = 'Detectar';
+    }
+  });
+
+  const formAffSettings = document.getElementById('form-affiliate-settings') as HTMLFormElement | null;
+  formAffSettings?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(formAffSettings);
+    const payload = {
+      ml_affiliate_matt_word: String(fd.get('ml_affiliate_matt_word') || '').trim(),
+      ml_affiliate_matt_tool: String(fd.get('ml_affiliate_matt_tool') || '').trim(),
+      ml_affiliate_tag: String(fd.get('ml_affiliate_tag') || '').trim(),
+      ml_affiliate_profile_url: String(fd.get('ml_affiliate_profile_url') || '').trim(),
+      ml_affiliate_auto_fallback: fd.get('ml_affiliate_auto_fallback') === 'on' ? '1' : '0',
+    };
+    try {
+      await apiJson('/api/admin/settings', { method: 'POST', body: JSON.stringify(payload) });
+      showToast('Configuración de afiliado ML guardada.');
+    } catch (e) {
+      showToast((e as Error).message, true);
+    }
+  });
+
+  const btnCopyAffBatch = document.getElementById('btn-copy-aff-batch');
+  btnCopyAffBatch?.addEventListener('click', async () => {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-aff-row]')).slice(0, 25);
+    const urls = rows
+      .map((r) => r.querySelector<HTMLInputElement>('[data-aff-public]')?.value.trim() || r.dataset.publicUrl || '')
+      .filter(Boolean)
+      .join('\n');
+    if (!urls) {
+      showToast('No hay URLs visibles en esta lista.', true);
+      return;
+    }
+    await navigator.clipboard.writeText(urls);
+    showToast(`Copiadas ${rows.length} URLs. Pégalas en el Generador de Links ML.`);
+  });
+
+  const btnAffFillRows = document.getElementById('btn-aff-fill-rows');
+  btnAffFillRows?.addEventListener('click', () => {
+    const area = document.getElementById('aff-bulk-paste') as HTMLTextAreaElement | null;
+    if (!area) return;
+    const lines = area.value
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-aff-row]'));
+    let filled = 0;
+    rows.forEach((row, i) => {
+      const inp = row.querySelector<HTMLInputElement>('[data-aff-url]');
+      if (inp && lines[i]) {
+        inp.value = lines[i];
+        filled++;
+      }
+    });
+    showToast(`Se rellenaron ${filled} filas con tus links referidos.`);
+  });
+
+  const btnAffSaveBulk = document.getElementById('btn-aff-save-bulk') as HTMLButtonElement | null;
+  btnAffSaveBulk?.addEventListener('click', async () => {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-aff-row]'));
+    const publishIfPending = Boolean((document.getElementById('aff-publish-pending') as HTMLInputElement | null)?.checked);
+    const items = rows
+      .map((row) => {
+        const id = row.dataset.affRow || '';
+        const affiliateUrl = row.querySelector<HTMLInputElement>('[data-aff-url]')?.value.trim() || '';
+        const publicMlUrl = row.querySelector<HTMLInputElement>('[data-aff-public]')?.value.trim() || '';
+        const originalPub = row.dataset.publicUrl || '';
+        return {
+          id,
+          affiliateUrl: affiliateUrl || undefined,
+          publicMlUrl: publicMlUrl && publicMlUrl !== originalPub ? publicMlUrl : undefined,
+        };
+      })
+      .filter((x) => x.id && (x.affiliateUrl || x.publicMlUrl));
+
+    if (items.length === 0) {
+      showToast('Rellena al menos un link referido o actualiza una URL pública antes de guardar.', true);
+      return;
+    }
+
+    btnAffSaveBulk.disabled = true;
+    try {
+      const res = await apiJson('/api/admin/affiliates/bulk-update', {
+        method: 'POST',
+        body: JSON.stringify({ publishIfPending, items }),
+      });
+      if (res.errors && res.errors.length > 0) {
+        showToast(`Guardados: ${res.updated}. Aviso: ${res.errors[0]}`, true);
+      } else {
+        showToast(`¡${res.updated} productos actualizados con tus links referidos! (${res.published} publicados)`);
+      }
+      setTimeout(() => window.location.reload(), 900);
+    } catch (e) {
+      showToast((e as Error).message, true);
+      btnAffSaveBulk.disabled = false;
+    }
+  });
+
+  // Guardar 1 fila en /admin/afiliados y botón rápido en /admin/productos
+  document.addEventListener('click', async (ev) => {
+    const target = ev.target as HTMLElement | null;
+    if (!target) return;
+
+    const saveRowBtn = target.closest<HTMLButtonElement>('[data-save-aff-row]');
+    if (saveRowBtn) {
+      const id = saveRowBtn.dataset.saveAffRow || '';
+      const row = saveRowBtn.closest<HTMLElement>('[data-aff-row]');
+      if (!id || !row) return;
+      const affiliateUrl = row.querySelector<HTMLInputElement>('[data-aff-url]')?.value.trim() || '';
+      const publicMlUrl = row.querySelector<HTMLInputElement>('[data-aff-public]')?.value.trim() || '';
+      try {
+        await apiJson(`/api/admin/products/${id}/links`, {
+          method: 'PATCH',
+          body: JSON.stringify({ affiliateUrl, publicMlUrl }),
+        });
+        showToast('Link referido guardado.');
+        setTimeout(() => window.location.reload(), 700);
+      } catch (e) {
+        showToast((e as Error).message, true);
+      }
+      return;
+    }
+
+    const quickAffBtn = target.closest<HTMLButtonElement>('[data-quick-aff-id]');
+    if (quickAffBtn) {
+      const id = quickAffBtn.dataset.quickAffId || '';
+      const current = quickAffBtn.dataset.quickAffCurrent || '';
+      const nextUrl = prompt('Pega tu link oficial de referido de Mercado Libre (/sec/... o meli.la/...):', current);
+      if (!nextUrl || !nextUrl.trim()) return;
+      try {
+        await apiJson(`/api/admin/products/${id}/links`, {
+          method: 'PATCH',
+          body: JSON.stringify({ affiliateUrl: nextUrl.trim() }),
+        });
+        showToast('Link referido actualizado.');
+        setTimeout(() => window.location.reload(), 700);
+      } catch (e) {
+        showToast((e as Error).message, true);
+      }
     }
   });
 

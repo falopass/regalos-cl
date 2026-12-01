@@ -151,17 +151,50 @@ npx wrangler secret put SCRAPER_PROXY_URL
 
 ---
 
-## Flujo de enlaces de afiliado de Mercado Libre Chile
+## Flujo de enlaces de afiliado (referidos) de Mercado Libre Chile
 
-Para cumplir con las reglas del programa de afiliados de Mercado Libre Chile:
-- Usa siempre **enlaces directos generados en tu Central de Afiliados** (sin acortadores externos como bit.ly).
+Para cumplir con las reglas del programa de afiliados de Mercado Libre Chile y asegurar comisiones reales:
+- Usa siempre **enlaces oficiales generados en tu Central de Afiliados** (`mercadolibre.cl/sec/...`, `meli.la/...`, `/social/...`, sin acortadores externos como `bit.ly`).
+- **Importante:** el Generador de Links de Mercado Libre paga comisiones por **fichas individuales de producto** (`/p/MLC...` o `articulo.mercadolibre.cl/MLC-...`) o tus **Listas de Afiliado** (`/social/...`). Las URLs de búsqueda genérica (`listado.mercadolibre.cl/...`) NO comisionan en Linkbuilder.
 - Mantén visible el aviso de afiliado y el clic voluntario del usuario.
 
-### Cómo publicar borradores con tu enlace de afiliado
-1. Scrapea **sin** marcar "Publicar directo" (o sin `--publish` en CLI).
-2. Entra a `/admin/ingesta` → sección **"Pendientes de enlace de afiliado"**.
-3. Copia las URLs detectadas, genera tus enlaces en bloque en tu Central de Afiliados de Mercado Libre (PC) y pégalos de vuelta en la bandeja para publicarlos con tu atribución.
-4. Si ya publicaste productos en directo y quieres reemplazar su enlace por tu link de afiliado, puedes editarlo en `/admin/catalogo`.
+### Paso 1: Escalar la cantidad de productos (74+ semillas + tendencias en vivo + 12 categorías ML)
+
+```bash
+# A) Desde tu PC en Chile (RECOMENDADO: trae fichas individuales /p/MLC... directo de Mercado Libre):
+# Primera vez con --headful para iniciar sesión en ML (queda guardada en ./ml-profile):
+pnpm scrape:ml --mode=ofertas --headful --limit=120 --site=https://regalos-cl.ddiegosebastianbb.workers.dev
+
+# B) Vía motor de tendencias + 74 semillas curadas (con 2 variantes distintas por búsqueda = 120+ productos):
+pnpm scrape:trends --site=https://regalos-cl.ddiegosebastianbb.workers.dev --limit=60 --per-query=2
+
+# C) Convertir cualquier producto con URL listado.mercadolibre.cl a su ficha individual /p/MLC...:
+pnpm scrape:resolve --site=https://regalos-cl.ddiegosebastianbb.workers.dev --headful
+```
+
+También desde `/admin/ingesta` puedes pulsar **"Scrapear +6 nuevos"** o **"Scrapear +12 nuevos (2 variantes)"** — ahora salta automáticamente los productos ya existentes en D1 para seguir creciendo el catálogo en cada clic.
+
+### Paso 2: Convertir todos tus productos a tus links referidos de Mercado Libre
+
+Tienes **3 formas integradas** en el panel y CLI:
+
+1. **Centro de Links Referidos en el panel (`/admin/afiliados`) — funciona para productos YA publicados y en bandeja:**
+   - Muestra cuántos productos tienen link oficial (`/sec/` o `meli.la`), cuántos siguen con link normal (`$0` comisión) y cuáles son URLs `listado.` por resolver.
+   - Pulsa **"1. Copiar primeras 25 URLs para Linkbuilder"** → abre **`mercadolibre.cl/afiliados/linkbuilder`** → genera el lote → pulsa tu **Bookmarklet** dentro de Linkbuilder (copia los 25 links generados en orden automáticamente) → pégalos en `/admin/afiliados` → **"Guardar todos los links rellenados"**.
+2. **CLI semi-automático con tu sesión de ML (`pnpm affiliate:sync`):**
+   ```bash
+   # Abre Linkbuilder con tu sesión local (./ml-profile), rellena lotes de 20 y guarda los /sec/ directo en D1:
+   pnpm affiliate:sync --site=https://regalos-cl.ddiegosebastianbb.workers.dev --batch=20
+
+   # Alternativa por archivo de texto (export -> Linkbuilder manual -> import):
+   pnpm affiliate:sync --mode=export --site=https://regalos-cl.ddiegosebastianbb.workers.dev
+   pnpm affiliate:sync --mode=import --site=https://regalos-cl.ddiegosebastianbb.workers.dev --in=links-afiliado.txt
+   ```
+3. **Respaldo automático opcional (`matt_word` + `matt_tool`) en `/admin/afiliados`:**
+   - Pega 1 link cualquiera generado en tu Central de Afiliados y pulsa **"Detectar"** para extraer tu `matt_word` y `matt_tool`.
+   - Si activas el respaldo automático, cualquier producto que aún no tenga su link corto `/sec/` saldrá con tus parámetros `matt_word` + `matt_tool` mientras completas el lote oficial. (Los links `/sec/` y `meli.la/` oficiales siempre tienen prioridad.)
+4. **Bookmarklet 1-clic con Barra de Afiliados:**
+   - Al usar el Bookmarklet en una ficha individual de `mercadolibre.cl` cuando tienes la Barra de Afiliados abierta, detecta automáticamente tu link `/sec/` o `meli.la` en pantalla y publica el producto de inmediato con tu atribución.
 
 ---
 
@@ -175,8 +208,12 @@ Todos requieren una de estas credenciales:
 | Método y ruta | Qué hace | Ejemplo de body JSON |
 | --- | --- | --- |
 | `POST /api/admin/trends/refresh` | Sincroniza tendencias reales desde `tendencias.mercadolibre.cl` a D1. | `{}` (o `{ "trends": [...] }`) |
-| `POST /api/admin/trends/scrape` | Scrapea hasta 6 keywords (o el top de tendencias si se omite `keywords`), espeja fotos a R2 e ingesta en D1. | `{ "keywords": ["peluche capibara"], "autoPublish": false }` |
-| `POST /api/admin/ingest` | Ingesta directa de productos ya parseados (usado por CLI, Bookmarklet y JSON manual). | `{ "source": "trends_scraper", "autoPublish": false, "mirrorMedia": true, "items": [...] }` |
+| `POST /api/admin/trends/scrape` | Scrapea hasta 10 keywords (con `perQuery: 1..3` y `skipExisting: true`), espeja fotos a R2 e ingesta en D1. | `{ "count": 6, "perQuery": 2, "skipExisting": true }` |
+| `POST /api/admin/ingest` | Ingesta directa de productos ya parseados (acepta `affiliateUrl` opcional verificado). | `{ "source": "trends_scraper", "autoPublish": false, "mirrorMedia": true, "items": [...] }` |
+| `GET /api/admin/affiliates/missing` | Auditoría y lista de productos sin link referido oficial (`?filter=missing\|ready\|listado\|all`). | — |
+| `POST /api/admin/affiliates/bulk-update` | Actualiza en bloque `affiliateUrl` y/o `publicMlUrl` (hasta 100 productos, publicados o pendientes). | `{ "publishIfPending": true, "items": [{ "id": "...", "affiliateUrl": "https://meli.la/..." }] }` |
+| `POST /api/admin/affiliates/inspect-link` | Inspecciona un link de ejemplo de ML para detectar `matt_word` y `matt_tool` (requiere sesión admin). | `{ "url": "https://mercadolibre.cl/sec/..." }` |
+| `PATCH /api/admin/products/:id/links` | Actualización rápida de `affiliateUrl` / `publicMlUrl` de un producto (requiere sesión admin). | `{ "affiliateUrl": "https://mercadolibre.cl/sec/..." }` |
 | `GET /api/admin/scrape-targets` | Devuelve la lista de URLs objetivo y productos publicados más antiguos para refrescar precios. | — |
 
 ---
