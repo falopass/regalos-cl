@@ -431,6 +431,9 @@ adminApiRoutes.post('/media/fix-thumbnails', async (c) => {
     scanned++;
     const sized = await Promise.all(
       gallery.map(async (url) => {
+        if (/\.svg(?:\?|$)|frontend-assets|picture-play|vectorial|catalog-technical-specs|D_Q_NP_.*-R[-.]/i.test(url)) {
+          return { url, size: 0 };
+        }
         if (!url.startsWith('/img/r2/')) return { url, size: 20000 };
         const key = url.slice('/img/r2/'.length);
         const head = await c.env.IMAGES.head(key).catch(() => null);

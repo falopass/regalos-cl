@@ -37,10 +37,10 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
       const txt = (s, root = document) => (q(s, root)?.textContent || '').replace(/\\s+/g, ' ').trim();
       const num = (s) => parseInt(String(s || '').replace(/[^\\d]/g, ''), 10) || 0;
       const upgradeImg = (u) => {
-        if (!u || !u.startsWith('http') || /sprite|logo|placeholder|avatar|icon|badge|brand|official[_-]?store/i.test(u)) return '';
+        if (!u || !u.startsWith('http') || /\\.svg(?:\\?|$)|sprite|logo|placeholder|avatar|icon|badge|brand|official[_-]?store|frontend-assets|picture-play|vectorial/i.test(u)) return '';
         let c = u.replace(/^http:\\/\\//i, 'https://');
         if (c.includes('mlstatic.com')) {
-          c = c.replace(/\\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_').replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)\\.(jpg|jpeg|webp)$/i, '-O.$2');
+          c = c.replace(/\\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_').replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)(-[^\\/.]+)?\\.(jpg|jpeg|webp)$/i, '-F$2.$3');
         }
         return c;
       };

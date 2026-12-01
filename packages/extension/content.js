@@ -32,7 +32,9 @@
       !u ||
       typeof u !== 'string' ||
       !u.startsWith('http') ||
-      /sprite|logo|placeholder|avatar|icon|badge|brand|official[_-]?store|store[_-]?logo/i.test(u)
+      /\.svg(?:\?|$)|sprite|logo|placeholder|avatar|icon|badge|brand|official[_-]?store|store[_-]?logo|frontend-assets|picture-play|vectorial|catalog-technical-specs/i.test(
+        u
+      )
     ) {
       return '';
     }
@@ -40,7 +42,7 @@
     if (clean.includes('mlstatic.com')) {
       clean = clean
         .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
-        .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)\.(jpg|jpeg|webp)$/i, '-O.$2');
+        .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)(-[^/.]+)?\.(jpg|jpeg|webp)$/i, '-F$2.$3');
     }
     return clean;
   }
