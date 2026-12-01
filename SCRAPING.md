@@ -176,9 +176,19 @@ También desde `/admin/ingesta` puedes pulsar **"Scrapear +6 nuevos"** o **"Scra
 
 ### Paso 2: Convertir todos tus productos a tus links referidos de Mercado Libre
 
-Tienes **3 formas integradas** en el panel y CLI:
+Tienes **4 formas integradas** (la **Extensión Brave** es la más rápida porque usa tu sesión ya abierta):
 
-1. **Centro de Links Referidos en el panel (`/admin/afiliados`) — funciona para productos YA publicados y en bandeja:**
+1. **Extensión Brave 1-Clic (`packages/extension/`) — RECOMENDADO (sesión ya abierta + botón Compartir):**
+   - Abre `brave://extensions` → activa **Modo de desarrollador** → **Cargar descomprimida** → elige `packages/extension`.
+   - Abre el ícono de la extensión en Brave, pega tu `INGEST_TOKEN` (cópialo desde `/admin/afiliados`) y guarda.
+   - Tienes 4 botones listos:
+     - **Capturar ESTE producto:** en cualquier ficha abierta en Brave, pulsa **Compartir** en la Barra de Afiliados, lee tu comisión real y `https://meli.la/...`, y lo publica al tiro en RegaloJusto.
+     - **Scrapear masivo esta página:** recorre `/ofertas`, `/mas-vendidos/...` o cualquier búsqueda en una pestaña de trabajo, pulsa **Compartir** en cada ficha elegible y publica en lotes con fotos espejadas en R2.
+     - **Auto-scrapear 12 categorías:** recorre automáticamente las 12 categorías de regalos de Mercado Libre Chile (saltando duplicados).
+     - **Convertir productos sin referido de mi web:** toma todos los productos sin `meli.la`/`/sec/` en D1 (resuelve automáticamente las URLs `listado.` a fichas `/p/MLC...`), pulsa **Compartir** y actualiza D1.
+   - Además, el sniffer pasivo (`sniffer.js`) detecta automáticamente el endpoint interno de Mercado Libre cuando se pulsa **Compartir** y lo muestra en el popup.
+
+2. **Centro de Links Referidos en el panel (`/admin/afiliados`) — funciona para productos YA publicados y en bandeja:**
    - Muestra cuántos productos tienen link oficial (`/sec/` o `meli.la`), cuántos siguen con link normal (`$0` comisión) y cuáles son URLs `listado.` por resolver.
    - Pulsa **"1. Copiar primeras 25 URLs para Linkbuilder"** → abre **`mercadolibre.cl/afiliados/linkbuilder`** → genera el lote → pulsa tu **Bookmarklet** dentro de Linkbuilder (copia los 25 links generados en orden automáticamente) → pégalos en `/admin/afiliados` → **"Guardar todos los links rellenados"**.
 2. **CLI semi-automático con tu sesión de ML (`pnpm affiliate:sync`):**

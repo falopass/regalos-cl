@@ -47,7 +47,7 @@ export const ScrapedItemSchema = z.object({
 });
 
 export const IngestPayloadSchema = z.object({
-  source: z.enum(['scraper_cli', 'bookmarklet', 'cron_proxy', 'trends_scraper', 'manual']).default('scraper_cli'),
+  source: z.enum(['scraper_cli', 'bookmarklet', 'brave_extension', 'cron_proxy', 'trends_scraper', 'manual']).default('scraper_cli'),
   notes: z.string().max(400).optional(),
   autoPublish: z.boolean().optional().default(false),
   mirrorMedia: z.boolean().optional().default(true),

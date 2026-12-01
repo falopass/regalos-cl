@@ -15,7 +15,7 @@ export interface Env {
 
 export type ProductStatus = 'published' | 'pending_link' | 'draft' | 'expired' | 'archived';
 export type SellerReputation = 'green' | 'yellow' | 'orange' | 'red' | 'unknown';
-export type ProductSource = 'manual' | 'scraper_cli' | 'bookmarklet' | 'cron_proxy' | 'trends_scraper';
+export type ProductSource = 'manual' | 'scraper_cli' | 'bookmarklet' | 'brave_extension' | 'cron_proxy' | 'trends_scraper';
 export type TrafficSource =
   | 'tiktok'
   | 'instagram'

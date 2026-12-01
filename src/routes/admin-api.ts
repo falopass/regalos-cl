@@ -282,6 +282,10 @@ const BulkAffiliateUpdateSchema = z.object({
         publicMlUrl: z.string().url().optional().or(z.literal('')),
         mlItemId: z.string().min(5).max(40).optional(),
         shortPitch: z.string().max(450).optional(),
+        priceClp: z.number().int().positive().optional(),
+        originalPriceClp: z.number().int().positive().optional(),
+        discountPct: z.number().int().min(0).max(98).optional(),
+        commissionTier: z.number().int().min(0).max(24).optional(),
       })
     )
     .min(1)
@@ -351,6 +355,20 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
     }
     if (entry.shortPitch?.trim()) {
       patch.shortPitch = entry.shortPitch.trim();
+    }
+    if (entry.priceClp && entry.priceClp > 0) {
+      patch.priceClp = entry.priceClp;
+      patch.lastCheckedAt = nowIso;
+    }
+    if (entry.originalPriceClp && entry.originalPriceClp > 0) {
+      patch.originalPriceClp = entry.originalPriceClp;
+    }
+    if (typeof entry.discountPct === 'number') {
+      patch.discountPct = entry.discountPct;
+      patch.isDeal = entry.discountPct >= 15 ? 1 : 0;
+    }
+    if (typeof entry.commissionTier === 'number') {
+      patch.commissionTier = entry.commissionTier;
     }
 
     await db.update(products).set(patch).where(eq(products.id, existing.id));
