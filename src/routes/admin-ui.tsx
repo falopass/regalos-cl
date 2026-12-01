@@ -714,6 +714,15 @@ adminUiRoutes.get('/afiliados', async (c) => {
               >
                 1. Copiar primeras 25 URLs para Linkbuilder
               </button>
+              {missing > 0 && (
+                <button
+                  type="button"
+                  id="btn-purge-unmonetized"
+                  class="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-extrabold text-rose-700 hover:bg-rose-100"
+                >
+                  Eliminar {missing} sin referido
+                </button>
+              )}
             </div>
           )}
         </div>

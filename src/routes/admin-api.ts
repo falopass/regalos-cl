@@ -388,7 +388,9 @@ adminApiRoutes.use('*', async (c, next) => {
     c.req.path.endsWith('/trends/scrape') ||
     c.req.path.endsWith('/affiliates/missing') ||
     c.req.path.endsWith('/affiliates/bulk-update') ||
-    c.req.path.endsWith('/media/fix-thumbnails')
+    c.req.path.endsWith('/affiliates/purge-unmonetized') ||
+    c.req.path.endsWith('/media/fix-thumbnails') ||
+    (c.req.method === 'DELETE' && /\/products\/[^/]+$/.test(c.req.path))
   ) {
     await next();
     return;
@@ -397,6 +399,22 @@ adminApiRoutes.use('*', async (c, next) => {
     return c.json({ ok: false, error: 'Sesión de administrador requerida' }, 401);
   }
   await next();
+});
+
+// Elimina en 1 clic todos los productos que no tienen un link de afiliado oficial (meli.la / /sec/ / /social/)
+adminApiRoutes.post('/affiliates/purge-unmonetized', async (c) => {
+  if (!(await isIngestAuthorized(c))) {
+    return c.json({ ok: false, error: 'No autorizado' }, 401);
+  }
+  const res = await c.env.DB.prepare(
+    `DELETE FROM products
+     WHERE affiliate_url IS NULL
+        OR (affiliate_url NOT LIKE '%meli.la/%'
+            AND affiliate_url NOT LIKE '%/sec/%'
+            AND affiliate_url NOT LIKE '%/social/%')`
+  ).run();
+  await c.env.CACHE.delete('home:snapshot').catch(() => {});
+  return c.json({ ok: true, deleted: Number(res.meta?.changes || 0) });
 });
 
 // Repara productos ya guardados cuya foto #0 en R2 es una miniatura borrosa (<4.5KB) o logo de tienda, promoviendo la primera foto HD real de su galería
@@ -760,9 +778,13 @@ adminApiRoutes.post('/products', async (c) => {
 });
 
 adminApiRoutes.delete('/products/:id', async (c) => {
+  if (!(await isIngestAuthorized(c))) {
+    return c.json({ ok: false, error: 'No autorizado' }, 401);
+  }
   const id = c.req.param('id');
   const db = getDb(c.env);
   await db.delete(products).where(eq(products.id, id));
+  await c.env.CACHE.delete('home:snapshot').catch(() => {});
   return c.json({ ok: true });
 });
 
