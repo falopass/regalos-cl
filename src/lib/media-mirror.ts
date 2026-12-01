@@ -12,6 +12,8 @@ const ALLOWED_IMAGE_HOSTS = [
   'images.unsplash.com',
 ];
 
+const MIN_HD_IMAGE_BYTES = 4500;
+
 function isMirrorableHost(urlStr: string): boolean {
   try {
     const parsed = new URL(urlStr);
@@ -31,40 +33,32 @@ function extFromContentType(ct: string): string {
   return 'jpg';
 }
 
+function buildMlHdCandidates(rawUrl: string): string[] {
+  const clean = rawUrl.trim().replace(/^http:\/\//i, 'https://');
+  if (!clean.includes('mlstatic.com')) return [clean];
+
+  const upgradedO = clean
+    .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
+    .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)\.(jpg|jpeg|webp)$/i, '-O.$2');
+  const upgradedF = clean
+    .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
+    .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W|O)\.(jpg|jpeg|webp)$/i, '-F.$2');
+  const no2xO = upgradedO.replace(/\/D_NQ_NP_2X_/i, '/D_NQ_NP_');
+
+  return [...new Set([upgradedO, upgradedF, no2xO, clean])];
+}
+
 export interface MirroredImageResult {
   publicUrl: string;
   r2Key: string | null;
+  byteLength: number;
 }
 
-/**
- * Mirrors an external product image into Cloudflare R2 (`IMAGES` bucket) and returns `/img/r2/...`.
- * Falls back gracefully to the original external URL on timeout, blocked host, or error.
- */
-export async function mirrorImageToR2(
-  env: Env,
-  externalUrl: string | null | undefined,
-  keyPrefix: string
-): Promise<MirroredImageResult> {
-  if (!externalUrl) return { publicUrl: '', r2Key: null };
-  const trimmed = externalUrl.trim();
-  if (!trimmed) return { publicUrl: '', r2Key: null };
-
-  // Already local (/img/r2/... or /img/card/...)
-  if (trimmed.startsWith('/')) {
-    return {
-      publicUrl: trimmed,
-      r2Key: trimmed.startsWith('/img/r2/') ? trimmed.slice('/img/r2/'.length) : null,
-    };
-  }
-
-  if (!isMirrorableHost(trimmed) || !env.IMAGES) {
-    return { publicUrl: trimmed, r2Key: null };
-  }
-
+async function fetchImageCandidate(url: string): Promise<{ bytes: ArrayBuffer; contentType: string } | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const res = await fetch(trimmed, {
+    const res = await fetch(url, {
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -73,25 +67,68 @@ export async function mirrorImageToR2(
       redirect: 'follow',
       signal: controller.signal,
     });
-    if (!res.ok) return { publicUrl: trimmed, r2Key: null };
+    if (!res.ok) return null;
 
     const contentType = res.headers.get('content-type') || 'image/jpeg';
-    if (!contentType.toLowerCase().startsWith('image/')) {
-      return { publicUrl: trimmed, r2Key: null };
-    }
+    if (!contentType.toLowerCase().startsWith('image/')) return null;
 
     const bytes = await res.arrayBuffer();
-    if (bytes.byteLength < 800 || bytes.byteLength > 4 * 1024 * 1024) {
-      return { publicUrl: trimmed, r2Key: null };
-    }
+    if (bytes.byteLength < 800 || bytes.byteLength > 4 * 1024 * 1024) return null;
+    return { bytes, contentType };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
+/**
+ * Mirrors an external product image into Cloudflare R2 (`IMAGES` bucket) and returns `/img/r2/...`.
+ * Automatically upgrades Mercado Libre thumbnail URLs to full HD (-O / -F) before storing.
+ */
+export async function mirrorImageToR2(
+  env: Env,
+  externalUrl: string | null | undefined,
+  keyPrefix: string
+): Promise<MirroredImageResult> {
+  if (!externalUrl) return { publicUrl: '', r2Key: null, byteLength: 0 };
+  const trimmed = externalUrl.trim();
+  if (!trimmed) return { publicUrl: '', r2Key: null, byteLength: 0 };
+
+  // Already local (/img/r2/... or /img/card/...)
+  if (trimmed.startsWith('/')) {
+    return {
+      publicUrl: trimmed,
+      r2Key: trimmed.startsWith('/img/r2/') ? trimmed.slice('/img/r2/'.length) : null,
+      byteLength: 20000,
+    };
+  }
+
+  if (!isMirrorableHost(trimmed) || !env.IMAGES) {
+    return { publicUrl: trimmed, r2Key: null, byteLength: 0 };
+  }
+
+  const candidates = buildMlHdCandidates(trimmed);
+  let picked: { bytes: ArrayBuffer; contentType: string } | null = null;
+  for (const cand of candidates) {
+    const res = await fetchImageCandidate(cand);
+    if (!res) continue;
+    picked = res;
+    if (res.bytes.byteLength >= MIN_HD_IMAGE_BYTES) break;
+  }
+
+  if (!picked) {
+    return { publicUrl: candidates[0] || trimmed, r2Key: null, byteLength: 0 };
+  }
+
+  try {
     const safePrefix = keyPrefix.replace(/[^a-zA-Z0-9/_-]/g, '').replace(/\/+/g, '/');
-    const ext = extFromContentType(contentType);
+    const ext = extFromContentType(picked.contentType);
     const r2Key = `${safePrefix}.${ext}`;
 
-    await env.IMAGES.put(r2Key, bytes, {
+    await env.IMAGES.put(r2Key, picked.bytes, {
       httpMetadata: {
-        contentType: contentType.split(';')[0].trim(),
+        contentType: picked.contentType.split(';')[0].trim(),
         cacheControl: 'public, max-age=2592000, immutable',
       },
     });
@@ -99,11 +136,10 @@ export async function mirrorImageToR2(
     return {
       publicUrl: `/img/r2/${r2Key}`,
       r2Key,
+      byteLength: picked.bytes.byteLength,
     };
   } catch {
-    return { publicUrl: trimmed, r2Key: null };
-  } finally {
-    clearTimeout(timer);
+    return { publicUrl: candidates[0] || trimmed, r2Key: null, byteLength: 0 };
   }
 }
 
@@ -135,14 +171,18 @@ export async function mirrorProductMediaToR2(
     toMirror.map((url, idx) => mirrorImageToR2(env, url, `products/${safeId}/${idx}`))
   );
 
+  // Drop tiny blurry thumbnails (<4.5KB) whenever at least one crisp HD image exists
+  const hdOnly = mirroredGallery.filter((m) => m.publicUrl && (m.byteLength >= MIN_HD_IMAGE_BYTES || m.byteLength === 0));
+  const finalList = hdOnly.length > 0 ? hdOnly : mirroredGallery.filter((m) => Boolean(m.publicUrl));
+
   let videoThumbUrl = input.videoThumbUrl || undefined;
   if (videoThumbUrl) {
     const thumbRes = await mirrorImageToR2(env, videoThumbUrl, `products/${safeId}/video-thumb`);
     if (thumbRes.publicUrl) videoThumbUrl = thumbRes.publicUrl;
   }
 
-  const galleryUrls = mirroredGallery.map((m) => m.publicUrl).filter(Boolean);
-  const primary = mirroredGallery[0];
+  const galleryUrls = finalList.map((m) => m.publicUrl).filter(Boolean);
+  const primary = finalList[0];
 
   return {
     imageUrl: primary?.publicUrl || input.imageUrl || undefined,

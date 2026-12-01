@@ -1331,9 +1331,18 @@ adminUiRoutes.get('/productos', async (c) => {
 
         {/* Tabla catálogo */}
         <div class="rounded-2xl border border-zinc-200 bg-white p-5 lg:col-span-2">
-          <h2 class="font-display text-lg font-extrabold text-zinc-950">
-            Productos en base de datos ({allProducts.length})
-          </h2>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-display text-lg font-extrabold text-zinc-950">
+              Productos en base de datos ({allProducts.length})
+            </h2>
+            <button
+              type="button"
+              id="btn-fix-thumbnails"
+              class="rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
+            >
+              Reparar fotos borrosas / logos (HD)
+            </button>
+          </div>
           <div class="mt-3 overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead>

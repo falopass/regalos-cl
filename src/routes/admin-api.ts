@@ -387,7 +387,8 @@ adminApiRoutes.use('*', async (c, next) => {
     c.req.path.endsWith('/trends/refresh') ||
     c.req.path.endsWith('/trends/scrape') ||
     c.req.path.endsWith('/affiliates/missing') ||
-    c.req.path.endsWith('/affiliates/bulk-update')
+    c.req.path.endsWith('/affiliates/bulk-update') ||
+    c.req.path.endsWith('/media/fix-thumbnails')
   ) {
     await next();
     return;
@@ -396,6 +397,77 @@ adminApiRoutes.use('*', async (c, next) => {
     return c.json({ ok: false, error: 'Sesión de administrador requerida' }, 401);
   }
   await next();
+});
+
+// Repara productos ya guardados cuya foto #0 en R2 es una miniatura borrosa (<4.5KB) o logo de tienda, promoviendo la primera foto HD real de su galería
+adminApiRoutes.post('/media/fix-thumbnails', async (c) => {
+  if (!(await isIngestAuthorized(c))) {
+    return c.json({ ok: false, error: 'No autorizado' }, 401);
+  }
+  const db = getDb(c.env);
+  const allRows = await db.select().from(products).limit(500);
+  const MIN_HD_BYTES = 4500;
+  const nowIso = new Date().toISOString();
+
+  let scanned = 0;
+  let repaired = 0;
+  let removedThumbs = 0;
+  const fixedTitles: string[] = [];
+
+  for (const p of allRows) {
+    let gallery: string[] = [];
+    try {
+      const parsed = JSON.parse(p.galleryJson || '[]');
+      if (Array.isArray(parsed)) gallery = parsed.filter((u): u is string => typeof u === 'string' && Boolean(u));
+    } catch {
+      gallery = [];
+    }
+    if (p.imageUrl && !gallery.includes(p.imageUrl)) {
+      gallery.unshift(p.imageUrl);
+    }
+    const r2Items = gallery.filter((u) => u.startsWith('/img/r2/'));
+    if (r2Items.length < 2) continue;
+
+    scanned++;
+    const sized = await Promise.all(
+      gallery.map(async (url) => {
+        if (!url.startsWith('/img/r2/')) return { url, size: 20000 };
+        const key = url.slice('/img/r2/'.length);
+        const head = await c.env.IMAGES.head(key).catch(() => null);
+        return { url, size: head ? Number(head.size || 0) : 0 };
+      })
+    );
+
+    const hdList = sized.filter((x) => x.size >= MIN_HD_BYTES);
+    if (hdList.length === 0) continue;
+
+    const currentCover = sized[0];
+    const droppedCount = sized.length - hdList.length;
+    const needsCoverSwap = currentCover && currentCover.size > 0 && currentCover.size < MIN_HD_BYTES;
+
+    if (needsCoverSwap || droppedCount > 0) {
+      const nextGallery = hdList.map((x) => x.url);
+      const nextImage = nextGallery[0];
+      const nextR2Key = nextImage.startsWith('/img/r2/') ? nextImage.slice('/img/r2/'.length) : p.r2ImageKey;
+
+      await db
+        .update(products)
+        .set({
+          imageUrl: nextImage,
+          r2ImageKey: nextR2Key,
+          galleryJson: JSON.stringify(nextGallery),
+          updatedAt: nowIso,
+        })
+        .where(eq(products.id, p.id));
+
+      repaired++;
+      removedThumbs += droppedCount;
+      fixedTitles.push(p.title.slice(0, 50));
+    }
+  }
+
+  await c.env.CACHE.delete('home:snapshot').catch(() => {});
+  return c.json({ ok: true, scanned, repaired, removedThumbs, fixedTitles: fixedTitles.slice(0, 20) });
 });
 
 // Inspeccionar 1 enlace de afiliado de ejemplo para detectar matt_word y matt_tool del usuario
