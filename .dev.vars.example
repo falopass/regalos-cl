@@ -1,0 +1,6 @@
+ADMIN_PASSWORD=cambia-esta-clave-segura-2026
+SESSION_SECRET=genera-un-secreto-largo-hex-de-64-caracteres
+INGEST_TOKEN=genera-un-token-de-ingesta-scraper-seguro
+# Opcional: URL template de proxy residencial Chile para scraping automatico desde Cloudflare Cron
+# Ejemplo: https://app.scrapingbee.com/api/v1?api_key=TU_KEY&country_code=cl&render_js=true&url={URL}
+SCRAPER_PROXY_URL=

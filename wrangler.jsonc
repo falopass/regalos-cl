@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "regalos-cl",
+  "main": "src/index.tsx",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "regalos-cl-db",
+      "database_id": "11448ece-6ad7-414b-aeb9-5d0f3968e06d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "650b79e6b4f249f489920a32d33e1a47"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "regalos-cl-images"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 */2 * * *"]
+  },
+  "vars": {
+    "SITE_NAME": "RegaloJusto",
+    "SITE_TAGLINE": "Regalos reales en Mercado Libre Chile según edad, ocasión y presupuesto",
+    "SITE_URL": "https://regalos-cl.ddiegosebastianbb.workers.dev",
+    "SEASON_MODE": "navidad"
+  }
+}

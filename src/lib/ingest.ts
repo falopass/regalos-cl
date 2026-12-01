@@ -1,0 +1,290 @@
+import { z } from 'zod';
+import { eq } from 'drizzle-orm';
+import {
+  classifyGiftSuggestions,
+  estimateCommissionTier,
+  extractMlItemId,
+  extractYouTubeId,
+  isEligibleAffiliateReputation,
+} from '../../packages/scraper/src/parser';
+import { getDb, syncProductTaxonomy } from '../db/queries';
+import { products, scrapeRuns } from '../db/schema';
+import { mirrorProductMediaToR2 } from './media-mirror';
+import { randomId, slugify } from './slug';
+import type { Env } from '../types';
+
+export const ScrapedItemSchema = z.object({
+  mlItemId: z.string().min(5).max(40).optional(),
+  title: z.string().min(3).max(220),
+  publicMlUrl: z.string().url(),
+  imageUrl: z.string().optional().or(z.literal('')),
+  galleryImages: z.array(z.string().min(1)).max(10).optional(),
+  videoUrl: z.string().url().optional().or(z.literal('')),
+  videoThumbUrl: z.string().optional().or(z.literal('')),
+  videoTitle: z.string().max(180).optional(),
+  videoDuration: z.string().max(24).optional(),
+  videoType: z.enum(['youtube', 'mp4', 'tiktok']).optional(),
+  trendBadge: z.string().max(60).optional(),
+  trendScore: z.number().min(0).max(500).optional(),
+  soldLabel: z.string().max(80).optional(),
+  shortPitch: z.string().max(450).optional(),
+  watchOut: z.string().max(320).optional(),
+  priceClp: z.number().int().positive(),
+  originalPriceClp: z.number().int().positive().optional(),
+  discountPct: z.number().int().min(0).max(98).optional(),
+  isFull: z.boolean().optional().default(false),
+  sellerReputation: z.enum(['green', 'yellow', 'orange', 'red', 'unknown']).optional().default('unknown'),
+  rating: z.number().min(0).max(5).optional(),
+  reviewsCount: z.number().int().min(0).optional(),
+  mlCategory: z.string().max(120).optional(),
+  commissionTier: z.number().int().min(0).max(24).optional(),
+  isDeal: z.boolean().optional(),
+  isFeatured: z.boolean().optional(),
+  suggestedOccasions: z.array(z.string()).optional(),
+  suggestedAudiences: z.array(z.string()).optional(),
+});
+
+export const IngestPayloadSchema = z.object({
+  source: z.enum(['scraper_cli', 'bookmarklet', 'cron_proxy', 'trends_scraper', 'manual']).default('scraper_cli'),
+  notes: z.string().max(400).optional(),
+  autoPublish: z.boolean().optional().default(false),
+  mirrorMedia: z.boolean().optional().default(true),
+  items: z.array(ScrapedItemSchema).min(1).max(100),
+});
+
+export type IngestPayload = z.infer<typeof IngestPayloadSchema>;
+
+export interface IngestSummary {
+  runId: string;
+  received: number;
+  updated: number;
+  queued: number;
+  rejected: number;
+  mirroredImages: number;
+  rejectedReasons: string[];
+}
+
+function normalizeVideoFields(raw: z.infer<typeof ScrapedItemSchema>) {
+  const videoUrl = raw.videoUrl?.trim() || null;
+  if (!videoUrl) {
+    return {
+      videoUrl: null,
+      videoThumbUrl: null,
+      videoTitle: null,
+      videoDuration: null,
+      videoType: null,
+    };
+  }
+  const ytId = extractYouTubeId(videoUrl);
+  const videoType = raw.videoType || (ytId ? 'youtube' : videoUrl.includes('.mp4') ? 'mp4' : 'youtube');
+  const videoThumbUrl =
+    raw.videoThumbUrl?.trim() || (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null);
+  return {
+    videoUrl,
+    videoThumbUrl,
+    videoTitle: raw.videoTitle?.trim() || null,
+    videoDuration: raw.videoDuration?.trim() || null,
+    videoType,
+  };
+}
+
+export async function processScrapedIngest(env: Env, payload: IngestPayload): Promise<IngestSummary> {
+  const db = getDb(env);
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const dealExpiresIso = new Date(now.getTime() + 24 * 3600 * 1000).toISOString();
+
+  let updated = 0;
+  let queued = 0;
+  let rejected = 0;
+  let mirroredImages = 0;
+  const rejectedReasons: string[] = [];
+
+  for (const raw of payload.items) {
+    const mlItemId = (raw.mlItemId || extractMlItemId(raw.publicMlUrl) || '').toUpperCase();
+    if (!mlItemId) {
+      rejected++;
+      rejectedReasons.push(`Sin ID válido: ${raw.title.slice(0, 40)}`);
+      continue;
+    }
+
+    if (!isEligibleAffiliateReputation(raw.sellerReputation)) {
+      rejected++;
+      rejectedReasons.push(`Reputación no elegible (${raw.sellerReputation}): ${mlItemId}`);
+      continue;
+    }
+
+    const originalPrice =
+      raw.originalPriceClp && raw.originalPriceClp > raw.priceClp ? raw.originalPriceClp : null;
+    const discountPct =
+      raw.discountPct !== undefined
+        ? raw.discountPct
+        : originalPrice
+          ? Math.round(((originalPrice - raw.priceClp) / originalPrice) * 100)
+          : 0;
+    const isDeal = raw.isDeal ?? discountPct >= 15;
+    const commissionTier = raw.commissionTier ?? estimateCommissionTier(`${raw.mlCategory || ''} ${raw.title}`);
+    const video = normalizeVideoFields(raw);
+
+    const rawGallery = [
+      ...(raw.imageUrl ? [raw.imageUrl] : []),
+      ...(raw.galleryImages || []),
+    ].filter((u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx);
+
+    let resolvedImageUrl = rawGallery[0] || undefined;
+    let resolvedR2Key: string | null = null;
+    let resolvedGallery = rawGallery.slice(0, 6);
+    let resolvedVideoThumb = video.videoThumbUrl || undefined;
+
+    if (payload.mirrorMedia && (resolvedGallery.length > 0 || resolvedVideoThumb)) {
+      const mirrored = await mirrorProductMediaToR2(env, mlItemId, {
+        imageUrl: resolvedImageUrl,
+        galleryImages: resolvedGallery,
+        videoThumbUrl: resolvedVideoThumb,
+      });
+      resolvedImageUrl = mirrored.imageUrl;
+      resolvedR2Key = mirrored.r2ImageKey;
+      resolvedGallery = mirrored.galleryImages;
+      resolvedVideoThumb = mirrored.videoThumbUrl;
+      mirroredImages += mirrored.galleryImages.filter((u) => u.startsWith('/img/r2/')).length;
+    }
+
+    const existingRows = await db.select().from(products).where(eq(products.mlItemId, mlItemId)).limit(1);
+    const existing = existingRows[0];
+
+    if (existing) {
+      let existingGallery: string[] = [];
+      try {
+        const parsed = JSON.parse(existing.galleryJson || '[]');
+        if (Array.isArray(parsed)) existingGallery = parsed;
+      } catch {}
+
+      const finalGallery = resolvedGallery.length > 0 ? resolvedGallery : existingGallery;
+      const nextStatus =
+        payload.autoPublish
+          ? 'published'
+          : existing.affiliateUrl && existing.status === 'expired'
+            ? 'published'
+            : existing.status;
+
+      await db
+        .update(products)
+        .set({
+          title: existing.source === 'manual' ? existing.title : raw.title,
+          shortPitch: raw.shortPitch?.trim() || existing.shortPitch,
+          watchOut: raw.watchOut?.trim() || existing.watchOut,
+          publicMlUrl: raw.publicMlUrl || existing.publicMlUrl,
+          priceClp: raw.priceClp,
+          originalPriceClp: originalPrice,
+          discountPct,
+          isFull: raw.isFull ? 1 : existing.isFull,
+          sellerReputation: raw.sellerReputation !== 'unknown' ? raw.sellerReputation : existing.sellerReputation,
+          rating: raw.rating ?? existing.rating,
+          reviewsCount: raw.reviewsCount ?? existing.reviewsCount,
+          imageUrl: resolvedImageUrl || existing.imageUrl,
+          r2ImageKey: resolvedR2Key || existing.r2ImageKey,
+          galleryJson: JSON.stringify(finalGallery),
+          videoUrl: video.videoUrl || existing.videoUrl,
+          videoThumbUrl: resolvedVideoThumb || existing.videoThumbUrl,
+          videoTitle: video.videoTitle || existing.videoTitle,
+          videoDuration: video.videoDuration || existing.videoDuration,
+          videoType: video.videoType || existing.videoType,
+          trendBadge: raw.trendBadge || existing.trendBadge,
+          trendScore: raw.trendScore !== undefined ? raw.trendScore : existing.trendScore,
+          soldLabel: raw.soldLabel || existing.soldLabel,
+          isDeal: isDeal ? 1 : 0,
+          isFeatured: raw.isFeatured !== undefined ? (raw.isFeatured ? 1 : 0) : existing.isFeatured,
+          dealExpiresAt: isDeal ? dealExpiresIso : null,
+          status: nextStatus,
+          lastCheckedAt: nowIso,
+          updatedAt: nowIso,
+        })
+        .where(eq(products.id, existing.id));
+      updated++;
+      continue;
+    }
+
+    const suggested = classifyGiftSuggestions(raw.title, raw.mlCategory || '');
+    const occasions = raw.suggestedOccasions && raw.suggestedOccasions.length > 0 ? raw.suggestedOccasions : suggested.occasions;
+    const audiences = raw.suggestedAudiences && raw.suggestedAudiences.length > 0 ? raw.suggestedAudiences : suggested.audiences;
+
+    const id = randomId('prod');
+    const baseSlug = slugify(raw.title);
+    const slug = `${baseSlug}-${mlItemId.slice(-5).toLowerCase()}`;
+    const shortPitch =
+      raw.shortPitch?.trim() ||
+      (discountPct >= 15
+        ? `Detectado con ${discountPct}% OFF${raw.isFull ? ' y envío rápido Full' : ''} en Mercado Libre Chile.`
+        : `Seleccionado desde Mercado Libre Chile${raw.isFull ? ' con envío Full' : ''}.`);
+
+    await db.insert(products).values({
+      id,
+      mlItemId,
+      slug,
+      title: raw.title,
+      shortPitch,
+      watchOut: raw.watchOut?.trim() || null,
+      publicMlUrl: raw.publicMlUrl,
+      affiliateUrl: null,
+      imageUrl: resolvedImageUrl || `/img/card/oferta?label=${encodeURIComponent(raw.title.slice(0, 24))}&accent=e11d48`,
+      r2ImageKey: resolvedR2Key,
+      galleryJson: JSON.stringify(resolvedGallery),
+      videoUrl: video.videoUrl,
+      videoThumbUrl: resolvedVideoThumb || null,
+      videoTitle: video.videoTitle,
+      videoDuration: video.videoDuration,
+      videoType: video.videoType,
+      trendBadge: raw.trendBadge || null,
+      trendScore: raw.trendScore ?? 0,
+      soldLabel: raw.soldLabel || null,
+      priceClp: raw.priceClp,
+      originalPriceClp: originalPrice,
+      discountPct,
+      isFull: raw.isFull ? 1 : 0,
+      sellerReputation: raw.sellerReputation === 'unknown' ? 'green' : raw.sellerReputation,
+      rating: raw.rating ?? null,
+      reviewsCount: raw.reviewsCount ?? 0,
+      mlCategory: raw.mlCategory ?? null,
+      commissionTier,
+      occasionsJson: JSON.stringify(occasions),
+      audiencesJson: JSON.stringify(audiences),
+      isDeal: isDeal ? 1 : 0,
+      isFeatured: raw.isFeatured || (raw.trendScore ?? 0) >= 92 ? 1 : 0,
+      dealExpiresAt: isDeal ? dealExpiresIso : null,
+      status: payload.autoPublish ? 'published' : 'pending_link',
+      source: payload.source,
+      lastCheckedAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    await syncProductTaxonomy(env, id, occasions, audiences);
+    queued++;
+  }
+
+  const runId = randomId('run');
+  await db.insert(scrapeRuns).values({
+    id: runId,
+    source: payload.source,
+    status: rejected > 0 && updated === 0 && queued === 0 ? 'partial' : 'ok',
+    itemsReceived: payload.items.length,
+    itemsUpdated: updated,
+    itemsQueued: queued,
+    itemsRejected: rejected,
+    dealsExpired: 0,
+    notes: payload.notes || (mirroredImages > 0 ? `${mirroredImages} imágenes espejadas en R2` : null),
+    createdAt: nowIso,
+  });
+
+  await env.CACHE.delete('home:snapshot').catch(() => {});
+
+  return {
+    runId,
+    received: payload.items.length,
+    updated,
+    queued,
+    rejected,
+    mirroredImages,
+    rejectedReasons,
+  };
+}
