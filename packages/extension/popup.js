@@ -7,22 +7,24 @@ async function loadSettings() {
   const s = stored.rj_settings || {};
   el('inp-site').value = s.siteUrl || DEFAULT_SITE;
   el('inp-token').value = s.ingestToken || '';
-  el('inp-max').value = s.maxItems || 30;
+  el('inp-max').value = s.maxItems || 80;
   el('inp-delay').value = s.delayMs || 1800;
   el('inp-comm').value = s.minCommission || 1;
   el('inp-skip').checked = s.skipExisting !== false;
   el('inp-no-super').checked = s.filterSupermarket !== false;
+  el('inp-del-unmatched').checked = s.autoDeleteUnmatched !== false;
 }
 
 async function saveSettings() {
   const settings = {
     siteUrl: el('inp-site').value.trim().replace(/\/+$/, '') || DEFAULT_SITE,
     ingestToken: el('inp-token').value.trim(),
-    maxItems: Number(el('inp-max').value || 30),
+    maxItems: Number(el('inp-max').value || 80),
     delayMs: Number(el('inp-delay').value || 1800),
     minCommission: Number(el('inp-comm').value || 1),
     skipExisting: el('inp-skip').checked,
     filterSupermarket: el('inp-no-super').checked,
+    autoDeleteUnmatched: el('inp-del-unmatched').checked,
   };
   await chrome.storage.local.set({ rj_settings: settings });
   return settings;

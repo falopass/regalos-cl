@@ -175,8 +175,8 @@
     <div class="stack">
       <button id="btn-single" class="btn-emerald">Capturar ESTE producto (+ Compartir → meli.la)</button>
       <button id="btn-listing" class="btn-primary">Scrapear masivo esta página de ML (ofertas / listado)</button>
-      <button id="btn-categories" class="btn-sky">Auto-scrapear 12 categorías de regalos ML Chile</button>
-      <button id="btn-convert" class="btn-amber">Convertir productos sin referido de mi web</button>
+      <button id="btn-categories" class="btn-sky">Auto-scrapear 36 fuentes de regalos ML (+80 con meli.la)</button>
+      <button id="btn-convert" class="btn-amber">Convertir sin referido (o eliminar si no hay homónimo)</button>
     </div>
   </div>
 
@@ -207,7 +207,7 @@
     </label>
     <div class="row3">
       <label>Máx. ítems
-        <input id="inp-max" type="number" min="1" max="200" value="30" />
+        <input id="inp-max" type="number" min="1" max="300" value="80" />
       </label>
       <label>Pausa (ms)
         <input id="inp-delay" type="number" min="1000" max="8000" step="200" value="1800" />
@@ -223,6 +223,10 @@
     <label class="check">
       <input id="inp-no-super" type="checkbox" checked />
       Filtrar supermercado (papel higiénico, detergente, pañales)
+    </label>
+    <label class="check">
+      <input id="inp-del-unmatched" type="checkbox" checked />
+      Eliminar sin referido si no hay homónimo/precio parecido
     </label>
     <button id="btn-save-cfg" class="btn-ghost" style="margin-top:8px;">Guardar configuración</button>
   </div>

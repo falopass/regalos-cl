@@ -430,18 +430,60 @@
     };
   }
 
-  async function pickBestListadoProduct() {
-    const res = await collectListingUrls(25);
+  function normTokens(s) {
+    return String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !['para', 'con', 'los', 'las', 'del', 'una', 'color', 'nuevo', 'set', 'kit'].includes(w));
+  }
+
+  async function pickBestListadoProduct(targetTitle = '', targetPriceClp = 0) {
+    const res = await collectListingUrls(30);
     if (!res.ok) return res;
     if (!res.items || res.items.length === 0) {
       return { ok: false, error: 'No se encontraron fichas individuales /p/MLC en este listado.' };
     }
-    const ranked = [...res.items].sort((a, b) => {
-      const scoreA = (a.isFull ? 35 : 0) + (a.rating || 4) * 5 + (a.discountPct > 0 ? 10 : 0);
-      const scoreB = (b.isFull ? 35 : 0) + (b.rating || 4) * 5 + (b.discountPct > 0 ? 10 : 0);
-      return scoreB - scoreA;
-    });
-    return { ok: true, best: ranked[0] };
+
+    const wantedTokens = normTokens(targetTitle);
+    const scored = res.items
+      .filter((item) => !NON_GIFT_SUPERMARKET_RE.test(item.title || ''))
+      .map((item) => {
+        let score = (item.isFull ? 25 : 0) + (item.rating || 4) * 4 + (item.discountPct > 0 ? 6 : 0);
+
+        // Require homonymous title overlap when targetTitle is provided
+        if (wantedTokens.length > 0 && item.title) {
+          const candNorm = item.title
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+          let hits = 0;
+          for (const tok of wantedTokens) {
+            if (candNorm.includes(tok)) hits++;
+          }
+          if (hits === 0) return { item, score: -999 };
+          score += (hits / Math.min(wantedTokens.length, 5)) * 50;
+        }
+
+        // Require similar price (±45% sweet spot; reject wild mismatches >2.2x or <0.4x)
+        if (targetPriceClp > 0 && item.priceClp > 0) {
+          const ratio = item.priceClp / targetPriceClp;
+          if (ratio > 2.2 || ratio < 0.4) return { item, score: -999 };
+          const diffPct = Math.abs(ratio - 1);
+          score += diffPct <= 0.45 ? (1 - diffPct) * 35 : -15;
+        }
+
+        return { item, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
+
+    if (scored.length === 0) {
+      return { ok: false, error: 'No se encontró producto homónimo con precio parecido en Mercado Libre.' };
+    }
+    return { ok: true, best: scored[0].item };
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -463,7 +505,7 @@
     }
 
     if (msg.type === 'PICK_BEST_LISTADO_PRODUCT') {
-      pickBestListadoProduct().then(sendResponse);
+      pickBestListadoProduct(msg.targetTitle || '', Number(msg.targetPriceClp || 0)).then(sendResponse);
       return true;
     }
   });

@@ -186,6 +186,20 @@ function initAdmin() {
     }
   });
 
+  const btnPurgeUnmonetized = document.getElementById('btn-purge-unmonetized') as HTMLButtonElement | null;
+  btnPurgeUnmonetized?.addEventListener('click', async () => {
+    if (!confirm('¿Eliminar todos los productos que no tienen link oficial de afiliado (meli.la / /sec/ / /social/)?')) return;
+    btnPurgeUnmonetized.disabled = true;
+    try {
+      const res = await apiJson('/api/admin/affiliates/purge-unmonetized', { method: 'POST', body: JSON.stringify({}) });
+      showToast(`Eliminados ${res.deleted || 0} productos sin link referido.`);
+      setTimeout(() => window.location.reload(), 800);
+    } catch (e) {
+      showToast((e as Error).message, true);
+      btnPurgeUnmonetized.disabled = false;
+    }
+  });
+
   const btnCopyAffBatch = document.getElementById('btn-copy-aff-batch');
   btnCopyAffBatch?.addEventListener('click', async () => {
     const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-aff-row]')).slice(0, 25);

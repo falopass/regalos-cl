@@ -1,7 +1,7 @@
 const DEFAULT_SITE_URL = 'https://regalos-cl.ddiegosebastianbb.workers.dev';
 
 const GIFT_CATEGORY_URLS = [
-  'https://www.mercadolibre.cl/ofertas',
+  // Top 16 categorías de regalos / más vendidos ML Chile
   'https://www.mercadolibre.cl/mas-vendidos/MLC1132', // Juegos y Juguetes
   'https://www.mercadolibre.cl/mas-vendidos/MLC1384', // Bebés
   'https://www.mercadolibre.cl/mas-vendidos/MLC1574', // Hogar y Muebles
@@ -13,6 +13,32 @@ const GIFT_CATEGORY_URLS = [
   'https://www.mercadolibre.cl/mas-vendidos/MLC5726', // Electrodomésticos
   'https://www.mercadolibre.cl/mas-vendidos/MLC1747', // Herramientas
   'https://www.mercadolibre.cl/mas-vendidos/MLC3937', // Joyas y Relojes
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1648', // Computación y Gaming
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1368', // Arte, Librería y Mercería
+  'https://www.mercadolibre.cl/mas-vendidos/MLC1182', // Instrumentos Musicales
+  'https://www.mercadolibre.cl/mas-vendidos/MLC3025', // Libros
+  'https://www.mercadolibre.cl/ofertas',
+  // 20 búsquedas curadas de alta conversión de regalos en Chile (todos los presupuestos y edades)
+  'https://listado.mercadolibre.cl/bloques-magneticos-construccion',
+  'https://listado.mercadolibre.cl/lego-ninos',
+  'https://listado.mercadolibre.cl/peluche-capibara',
+  'https://listado.mercadolibre.cl/juego-de-mesa-familiar',
+  'https://listado.mercadolibre.cl/vaso-termico-stanley',
+  'https://listado.mercadolibre.cl/skincare-coreano',
+  'https://listado.mercadolibre.cl/proyector-astronauta-galaxia',
+  'https://listado.mercadolibre.cl/proyector-portatil-mini',
+  'https://listado.mercadolibre.cl/audifonos-bluetooth-jbl-xiaomi',
+  'https://listado.mercadolibre.cl/parlante-bluetooth-jbl',
+  'https://listado.mercadolibre.cl/set-parrillero-asado',
+  'https://listado.mercadolibre.cl/cafetera-prensa-francesa',
+  'https://listado.mercadolibre.cl/maleta-arte-dibujo-ninos',
+  'https://listado.mercadolibre.cl/consola-retro-portatil',
+  'https://listado.mercadolibre.cl/smartwatch-xiaomi',
+  'https://listado.mercadolibre.cl/pistola-masajeadora-muscular',
+  'https://listado.mercadolibre.cl/set-alimentacion-silicona-bebe',
+  'https://listado.mercadolibre.cl/difusor-aromaterapia-ultrasonico',
+  'https://listado.mercadolibre.cl/teclado-mecanico-gamer-rgb',
+  'https://listado.mercadolibre.cl/perfume-arabe',
 ];
 
 let jobState = {
@@ -53,11 +79,12 @@ async function getSettings() {
   return {
     siteUrl: String(s.siteUrl || DEFAULT_SITE_URL).replace(/\/+$/, ''),
     ingestToken: String(s.ingestToken || '').trim(),
-    maxItems: Math.min(200, Math.max(1, Number(s.maxItems || 30))),
+    maxItems: Math.min(300, Math.max(1, Number(s.maxItems || 80))),
     delayMs: Math.min(8000, Math.max(1000, Number(s.delayMs || 1800))),
     minCommission: Math.min(20, Math.max(1, Number(s.minCommission || 1))),
     skipExisting: s.skipExisting !== false,
     filterSupermarket: s.filterSupermarket !== false,
+    autoDeleteUnmatched: s.autoDeleteUnmatched !== false,
   };
 }
 
@@ -414,10 +441,14 @@ async function runConvertExistingProducts() {
       try {
         let targetProductUrl = prod.publicMlUrl;
 
-        // If current URL is a search listing (listado.mercadolibre.cl), open it and pick the best green/Full product first
+        // If current URL is a search listing (listado.mercadolibre.cl), find a homonymous product with similar price
         if (prod.isListado || !prod.linkbuilderEligible) {
           const tabId = await ensureWorkerTab(prod.publicMlUrl);
-          const pick = await sendToTab(tabId, { type: 'PICK_BEST_LISTADO_PRODUCT' });
+          const pick = await sendToTab(tabId, {
+            type: 'PICK_BEST_LISTADO_PRODUCT',
+            targetTitle: prod.title,
+            targetPriceClp: prod.priceClp,
+          });
           if (pick?.blocked) {
             jobState.paused = true;
             pushLog('PAUSADO: verificación de ML en la pestaña de trabajo. Resuélvela y pulsa Reanudar.', 'error');
@@ -428,8 +459,13 @@ async function runConvertExistingProducts() {
             continue;
           }
           if (!pick?.ok || !pick.best?.url) {
+            if (settings.autoDeleteUnmatched) {
+              await apiRequest(settings, `/api/admin/products/${prod.id}`, { method: 'DELETE' }).catch(() => {});
+              pushLog(`Eliminado (sin homónimo/precio parecido en ML): "${prod.title.slice(0, 34)}"`, 'warn');
+            } else {
+              pushLog(`Sin ficha ML homónima para "${prod.title.slice(0, 35)}"`, 'warn');
+            }
             jobState.skipped++;
-            pushLog(`Sin ficha ML elegible para "${prod.title.slice(0, 35)}"`, 'warn');
             jobState.processed++;
             await saveState();
             continue;
@@ -451,8 +487,13 @@ async function runConvertExistingProducts() {
         }
 
         if (!res?.ok || !res.item?.affiliateUrl) {
+          if (settings.autoDeleteUnmatched) {
+            await apiRequest(settings, `/api/admin/products/${prod.id}`, { method: 'DELETE' }).catch(() => {});
+            pushLog(`Eliminado (sin link referido): "${prod.title.slice(0, 34)}"`, 'warn');
+          } else {
+            pushLog(`No se obtuvo meli.la para "${prod.title.slice(0, 35)}": ${res?.reason || res?.error || 'omitido'}`, 'warn');
+          }
           jobState.skipped++;
-          pushLog(`No se obtuvo meli.la para "${prod.title.slice(0, 35)}": ${res?.reason || res?.error || 'omitido'}`, 'warn');
         } else {
           await apiRequest(settings, '/api/admin/affiliates/bulk-update', {
             method: 'POST',
