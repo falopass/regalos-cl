@@ -41,6 +41,51 @@ const GIFT_CATEGORY_URLS = [
   'https://listado.mercadolibre.cl/perfume-arabe',
 ];
 
+const KIDS_DEFAULT_OCCASIONS = ['dia-del-nino', 'cumpleanos', 'navidad', 'regalo-sorpresa'];
+
+// 30 búsquedas virales verificadas de juguetes niños Chile/LATAM 2026 (TikTok / Shorts / Reels / Roblox / ML Chile)
+const VIRAL_KIDS_TOY_SOURCES = [
+  // Squishies 2.0 (comida + animales + caja sorpresa)
+  { url: 'https://listado.mercadolibre.cl/squishy-mantequilla', label: 'Squishy mantequilla', trendBadge: 'Viral Squishy 2026', trendScore: 98, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 3990, maxPrice: 24990 },
+  { url: 'https://listado.mercadolibre.cl/taba-squishy', label: 'Taba squishy', trendBadge: 'Viral Squishy 2026', trendScore: 98, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 3990, maxPrice: 22990 },
+  { url: 'https://listado.mercadolibre.cl/squishy-capibara', label: 'Squishy capibara', trendBadge: 'Viral Squishy 2026', trendScore: 97, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 3990, maxPrice: 22990 },
+  { url: 'https://listado.mercadolibre.cl/squishy-axolote', label: 'Squishy axolote', trendBadge: 'Viral Squishy 2026', trendScore: 95, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 3990, maxPrice: 22990 },
+  { url: 'https://listado.mercadolibre.cl/squishy-jumbo', label: 'Squishy jumbo', trendBadge: 'Viral Squishy 2026', trendScore: 95, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 5990, maxPrice: 29990 },
+  { url: 'https://listado.mercadolibre.cl/squishy-caja-sorpresa', label: 'Squishy caja sorpresa', trendBadge: 'Sorpresa Viral 2026', trendScore: 96, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 5990, maxPrice: 29990 },
+  // Brainrot italiano + Roblox (Steal a Brainrot / personajes virales)
+  { url: 'https://listado.mercadolibre.cl/peluche-brainrot', label: 'Peluche brainrot', trendBadge: 'Viral Brainrot 2026', trendScore: 99, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 3990, maxPrice: 24990 },
+  { url: 'https://listado.mercadolibre.cl/tun-tun-sahur-peluche', label: 'Tun Tun Sahur peluche', trendBadge: 'Viral Brainrot 2026', trendScore: 99, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 3990, maxPrice: 24990 },
+  { url: 'https://listado.mercadolibre.cl/tralalero-tralala-peluche', label: 'Tralalero Tralala peluche', trendBadge: 'Viral Brainrot 2026', trendScore: 98, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 3990, maxPrice: 24990 },
+  { url: 'https://listado.mercadolibre.cl/ballerina-capuchina-peluche', label: 'Ballerina Capuchina peluche', trendBadge: 'Viral Brainrot 2026', trendScore: 98, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 3990, maxPrice: 24990 },
+  { url: 'https://listado.mercadolibre.cl/brr-brr-patapim-peluche', label: 'Brr Brr Patapim peluche', trendBadge: 'Viral Brainrot 2026', trendScore: 96, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 3990, maxPrice: 24990 },
+  { url: 'https://listado.mercadolibre.cl/figuras-brainrot-set', label: 'Figuras brainrot set', trendBadge: 'Viral Brainrot 2026', trendScore: 97, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 5990, maxPrice: 29990 },
+  { url: 'https://listado.mercadolibre.cl/steal-a-brainrot-peluche', label: 'Steal a Brainrot peluche', trendBadge: 'Viral Roblox 2026', trendScore: 99, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 4990, maxPrice: 29990 },
+  // Guerreras K-Pop (KPop Demon Hunters)
+  { url: 'https://listado.mercadolibre.cl/muneca-guerreras-kpop', label: 'Muñeca Guerreras K-Pop', trendBadge: 'Hit Guerreras K-Pop', trendScore: 99, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 9990, maxPrice: 49990 },
+  { url: 'https://listado.mercadolibre.cl/peluche-derpy-guerreras-kpop', label: 'Peluche Derpy Guerreras K-Pop', trendBadge: 'Hit Guerreras K-Pop', trendScore: 98, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 6990, maxPrice: 39990 },
+  { url: 'https://listado.mercadolibre.cl/guerreras-kpop-light-stick', label: 'Guerreras K-Pop light stick', trendBadge: 'Hit Guerreras K-Pop', trendScore: 97, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 7990, maxPrice: 39990 },
+  { url: 'https://listado.mercadolibre.cl/disfraz-guerreras-kpop-nina', label: 'Disfraz Guerreras K-Pop niña', trendBadge: 'Hit Guerreras K-Pop', trendScore: 96, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 12990, maxPrice: 55000 },
+  // Blind boxes post-Labubu + Pokémon TCG
+  { url: 'https://listado.mercadolibre.cl/baby-three-caja-sorpresa', label: 'Baby Three caja sorpresa', trendBadge: 'Blind Box Viral', trendScore: 96, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 6990, maxPrice: 34990 },
+  { url: 'https://listado.mercadolibre.cl/peluche-caja-sorpresa-vinilo', label: 'Peluche caja sorpresa vinilo', trendBadge: 'Blind Box Viral', trendScore: 94, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 5990, maxPrice: 29990 },
+  { url: 'https://listado.mercadolibre.cl/sobre-cartas-pokemon', label: 'Sobre cartas Pokémon', trendBadge: 'Boom Pokémon ML', trendScore: 98, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 4990, maxPrice: 24990 },
+  { url: 'https://listado.mercadolibre.cl/pokemon-mega-evolution-blister', label: 'Pokémon Mega Evolution blister', trendBadge: 'Boom Pokémon ML', trendScore: 97, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 11990, maxPrice: 49990 },
+  // Minecraft, Roblox DLC y MrBeast Lab
+  { url: 'https://listado.mercadolibre.cl/bloques-magneticos-minecraft', label: 'Bloques magnéticos Minecraft', trendBadge: '#1 ML Niños Chile', trendScore: 99, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 9990, maxPrice: 55000 },
+  { url: 'https://listado.mercadolibre.cl/peluche-minecraft', label: 'Peluche Minecraft', trendBadge: 'Top Gaming Niños', trendScore: 94, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 6990, maxPrice: 29990 },
+  { url: 'https://listado.mercadolibre.cl/roblox-figuras-codigo', label: 'Roblox figuras código', trendBadge: 'Viral Roblox 2026', trendScore: 97, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 7990, maxPrice: 39990 },
+  { url: 'https://listado.mercadolibre.cl/mr-beast-lab-figura', label: 'MrBeast Lab figura', trendBadge: 'Reveal Viral 2026', trendScore: 96, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 7990, maxPrice: 39990 },
+  // Demo visual explosiva para Reels / Shorts / TikTok
+  { url: 'https://listado.mercadolibre.cl/auto-control-remoto-drift', label: 'Auto control remoto drift', trendBadge: 'Demo Wow Reels', trendScore: 96, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 10990, maxPrice: 49990 },
+  { url: 'https://listado.mercadolibre.cl/auto-transformer-robot-luces', label: 'Auto transformer robot luces', trendBadge: 'Demo Wow Reels', trendScore: 95, audiences: ['ninos-3-5', 'ninos-6-8'], minPrice: 8990, maxPrice: 39990 },
+  { url: 'https://listado.mercadolibre.cl/robot-dinosaurio-control-remoto', label: 'Robot dinosaurio RC', trendBadge: 'Demo Wow Reels', trendScore: 95, audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'], minPrice: 10990, maxPrice: 49990 },
+  { url: 'https://listado.mercadolibre.cl/slime-kit-kawaii', label: 'Slime kit kawaii', trendBadge: 'Viral ASMR Niños', trendScore: 94, audiences: ['ninos-6-8', 'ninos-9-12'], minPrice: 5990, maxPrice: 29990 },
+  { url: 'https://listado.mercadolibre.cl/mini-brands-caja-sorpresa', label: 'Mini Brands caja sorpresa', trendBadge: 'Sorpresa Viral 2026', trendScore: 95, audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'], minPrice: 6990, maxPrice: 29990 },
+];
+
+// Excluir réplicas realistas de armas/hidrogel (riesgo legal Ley 17.798 Chile)
+const REPLICA_WEAPON_RE = /\b(hidrogel|gel\s*blaster|airsoft|balines|m416|m16|ak[\s-]?47|glock|rifle\s+t[aá]ctico|pistola\s+met[aá]lica)\b/i;
+
 let jobState = {
   running: false,
   paused: false,
@@ -292,10 +337,21 @@ async function processProductUrlQueue(settings, candidates, modeName) {
       if (!res?.ok || !res.item) {
         jobState.skipped++;
         pushLog(`Omitido ${entry.mlItemId}: ${res?.reason || res?.error || 'sin botón Compartir'}`, 'warn');
+      } else if (REPLICA_WEAPON_RE.test(res.item.title || '')) {
+        jobState.skipped++;
+        pushLog(`Omitido ${entry.mlItemId}: réplica de arma/hidrogel filtrada`, 'warn');
       } else if (typeof res.commissionPct === 'number' && res.commissionPct < settings.minCommission) {
         jobState.skipped++;
         pushLog(`Omitido ${entry.mlItemId}: comisión ${res.commissionPct}% < mínimo ${settings.minCommission}%`, 'warn');
       } else {
+        if (entry.presetBadge && !res.item.trendBadge) res.item.trendBadge = entry.presetBadge;
+        if (typeof entry.presetScore === 'number' && !res.item.trendScore) res.item.trendScore = entry.presetScore;
+        if (Array.isArray(entry.presetAudiences) && entry.presetAudiences.length > 0) {
+          res.item.suggestedAudiences = entry.presetAudiences;
+        }
+        if (Array.isArray(entry.presetOccasions) && entry.presetOccasions.length > 0) {
+          res.item.suggestedOccasions = entry.presetOccasions;
+        }
         buffer.push(res.item);
         pushLog(`OK ${res.item.title.slice(0, 38)} | ${res.item.affiliateUrl} (${res.commissionPct ?? '?'}%)`, 'ok');
         if (buffer.length >= 3) {
@@ -354,7 +410,7 @@ async function runCategoriesBatch() {
   jobState.running = true;
   jobState.paused = false;
   jobState.stopRequested = false;
-  jobState.mode = '12 Categorías Regalo ML';
+  jobState.mode = '36 Fuentes Regalo ML';
   jobState.currentLabel = 'Recorriendo categorías de Mercado Libre Chile...';
   jobState.total = settings.maxItems;
   jobState.processed = 0;
@@ -392,7 +448,95 @@ async function runCategoriesBatch() {
       await sleep(1200);
     }
 
-    await processProductUrlQueue(settings, collected, '12 Categorías Regalo ML');
+    await processProductUrlQueue(settings, collected, '36 Fuentes Regalo ML');
+  } finally {
+    jobState.running = false;
+    jobState.paused = false;
+    jobState.currentLabel = 'Finalizado';
+    await closeWorkerTab();
+    await saveState();
+  }
+}
+
+async function runViralKidsBatch() {
+  const settings = await getSettings();
+  if (!settings.ingestToken) {
+    throw new Error('Configura tu INGEST_TOKEN primero.');
+  }
+
+  jobState.running = true;
+  jobState.paused = false;
+  jobState.stopRequested = false;
+  jobState.mode = '30 Juguetes Virales Niños 2026';
+  jobState.currentLabel = 'Buscando las 30 tendencias virales de juguetes en ML Chile...';
+  jobState.total = settings.maxItems;
+  jobState.processed = 0;
+  jobState.saved = 0;
+  jobState.skipped = 0;
+  jobState.failed = 0;
+  await saveState();
+
+  try {
+    const seen = new Set();
+    const collected = [];
+    const perSourceKeep = Math.max(2, Math.min(5, Math.ceil((settings.maxItems * 1.4) / VIRAL_KIDS_TOY_SOURCES.length)));
+
+    for (let idx = 0; idx < VIRAL_KIDS_TOY_SOURCES.length; idx++) {
+      if (!(await waitForPauseOrStop())) break;
+      if (collected.length >= settings.maxItems + 30) break;
+
+      const src = VIRAL_KIDS_TOY_SOURCES[idx];
+      jobState.currentLabel = `Tendencia ${idx + 1}/${VIRAL_KIDS_TOY_SOURCES.length}: ${src.label}`;
+      await saveState();
+
+      const workerTabId = await ensureWorkerTab(src.url);
+      const res = await sendToTab(workerTabId, { type: 'COLLECT_LISTING_URLS', maxUrls: 18 });
+
+      if (res?.blocked) {
+        jobState.paused = true;
+        pushLog('PAUSADO: Mercado Libre pidió verificación en la pestaña de trabajo. Resuélvela y pulsa Reanudar.', 'error');
+        await chrome.tabs.update(workerTabId, { active: true }).catch(() => {});
+        await saveState();
+        if (!(await waitForPauseOrStop())) break;
+        idx--;
+        continue;
+      }
+
+      if (res?.ok && Array.isArray(res.items)) {
+        const ranked = res.items
+          .filter((item) => {
+            if (!item.mlItemId || seen.has(item.mlItemId)) return false;
+            if (REPLICA_WEAPON_RE.test(item.title || '')) return false;
+            if (item.priceClp > 0) {
+              if (src.minPrice && item.priceClp < src.minPrice) return false;
+              if (src.maxPrice && item.priceClp > src.maxPrice) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => {
+            const scoreA = (a.isFull ? 25 : 0) + (a.rating || 4) * 4 + (a.discountPct > 0 ? 6 : 0);
+            const scoreB = (b.isFull ? 25 : 0) + (b.rating || 4) * 4 + (b.discountPct > 0 ? 6 : 0);
+            return scoreB - scoreA;
+          });
+
+        let added = 0;
+        for (const item of ranked.slice(0, perSourceKeep)) {
+          seen.add(item.mlItemId);
+          collected.push({
+            ...item,
+            presetBadge: src.trendBadge,
+            presetScore: src.trendScore,
+            presetAudiences: src.audiences,
+            presetOccasions: KIDS_DEFAULT_OCCASIONS,
+          });
+          added++;
+        }
+        pushLog(`[${idx + 1}/${VIRAL_KIDS_TOY_SOURCES.length}] ${src.label}: +${added} candidatos (total ${collected.length}).`);
+      }
+      await sleep(1100);
+    }
+
+    await processProductUrlQueue(settings, collected, '30 Juguetes Virales Niños 2026');
   } finally {
     jobState.running = false;
     jobState.paused = false;
@@ -581,6 +725,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return;
     }
     runCategoriesBatch().catch((err) => {
+      pushLog(err instanceof Error ? err.message : String(err), 'error');
+    });
+    sendResponse({ ok: true });
+    return;
+  }
+
+  if (msg.type === 'START_KIDS_VIRAL_BATCH') {
+    if (jobState.running) {
+      sendResponse({ ok: false, error: 'Ya hay un lote en ejecución.' });
+      return;
+    }
+    runViralKidsBatch().catch((err) => {
       pushLog(err instanceof Error ? err.message : String(err), 'error');
     });
     sendResponse({ ok: true });

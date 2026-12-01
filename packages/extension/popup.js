@@ -43,6 +43,7 @@ function renderState(state) {
     ? `${paused ? '[PAUSA] ' : ''}${state.currentLabel || state.mode || 'Ejecutando...'}`
     : state.currentLabel || 'Listo. Abre mercadolibre.cl en Brave.';
 
+  el('btn-kids-viral').disabled = running;
   el('btn-single').disabled = running;
   el('btn-listing').disabled = running;
   el('btn-categories').disabled = running;
@@ -118,6 +119,13 @@ el('btn-listing').addEventListener('click', async () => {
     return;
   }
   const res = await chrome.runtime.sendMessage({ type: 'START_CURRENT_LISTING_BATCH', tabId: tab.id });
+  if (!res?.ok) el('status-line').textContent = res?.error || 'No se pudo iniciar.';
+  refreshState();
+});
+
+el('btn-kids-viral').addEventListener('click', async () => {
+  await saveSettings();
+  const res = await chrome.runtime.sendMessage({ type: 'START_KIDS_VIRAL_BATCH' });
   if (!res?.ok) el('status-line').textContent = res?.error || 'No se pudo iniciar.';
   refreshState();
 });
