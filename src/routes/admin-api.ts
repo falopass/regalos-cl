@@ -12,17 +12,24 @@ import {
 } from '../db/queries';
 import { mlLiveLists, products, videoCollectionItems, videoCollections } from '../db/schema';
 import { isAdminAuthenticated, isIngestAuthorized } from '../lib/auth';
+import {
+  classifyAffiliateUrl,
+  inspectMlAffiliateRedirect,
+  isEligibleProductUrlForLinkbuilder,
+  isValidMlHost,
+  isVerifiedAffiliateUrl,
+} from '../lib/affiliate';
 import { IngestPayloadSchema, processScrapedIngest } from '../lib/ingest';
 import { runScheduledMaintenance } from '../lib/scraper-cron';
 import { randomId, slugify } from '../lib/slug';
 import { estimateCommissionTier, extractMlItemId, extractYouTubeId } from '../../packages/scraper/src/parser';
-import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, scrapeKeywordToProduct } from '../../packages/scraper/src/trends';
+import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
 import type { Env } from '../types';
 
 export const adminApiRoutes = new Hono<{ Bindings: Env }>();
 
-// CORS para permitir envío directo desde Bookmarklet en mercadolibre.cl
-adminApiRoutes.use('/ingest', async (c, next) => {
+// CORS para permitir envío directo desde Bookmarklet en mercadolibre.cl (ingesta y links referidos)
+const bookmarkletCors = async (c: any, next: () => Promise<void>) => {
   const origin = c.req.header('Origin') || '';
   if (
     origin.includes('mercadolibre.cl') ||
@@ -31,14 +38,17 @@ adminApiRoutes.use('/ingest', async (c, next) => {
     origin.startsWith('http://127.0.0.1')
   ) {
     c.header('Access-Control-Allow-Origin', origin);
-    c.header('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    c.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-ingest-secret');
   }
   if (c.req.method === 'OPTIONS') {
     return c.body(null, 204);
   }
   await next();
-});
+};
+adminApiRoutes.use('/ingest', bookmarkletCors);
+adminApiRoutes.use('/affiliates/missing', bookmarkletCors);
+adminApiRoutes.use('/affiliates/bulk-update', bookmarkletCors);
 
 // Endpoint de ingesta de scraping (CLI Playwright, Bookmarklet, Cron o pegado JSON en Admin)
 adminApiRoutes.post('/ingest', async (c) => {
@@ -106,11 +116,15 @@ adminApiRoutes.post('/trends/scrape', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as {
     keywords?: string[];
     count?: number;
+    perQuery?: number;
+    skipExisting?: boolean;
+    includeDynamicTrends?: boolean;
     autoPublish?: boolean;
   };
   const autoPublish = Boolean(body?.autoPublish);
+  const perQuery = Math.min(3, Math.max(1, Number(body?.perQuery || 1)));
   const requestedKeywords = Array.isArray(body?.keywords)
-    ? body.keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 6)
+    ? body.keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 8)
     : [];
 
   let targets;
@@ -121,12 +135,12 @@ adminApiRoutes.post('/trends/scrape', async (c) => {
       trendScore: 92,
     }));
   } else {
-    let live = await getMarketTrends(c.env, 50);
+    let live = await getMarketTrends(c.env, 60);
     if (live.length === 0) {
       const fresh = await fetchLiveMlTrends().catch(() => []);
       if (fresh.length > 0) {
         await upsertMarketTrends(c.env, fresh);
-        live = await getMarketTrends(c.env, 50);
+        live = await getMarketTrends(c.env, 60);
       }
     }
     const mapped = live.map((t) => ({
@@ -139,14 +153,30 @@ adminApiRoutes.post('/trends/scrape', async (c) => {
       mlSearchUrl: t.mlSearchUrl,
       images: JSON.parse(t.sampleImagesJson || '[]'),
     }));
-    const count = Math.min(6, Math.max(1, Number(body?.count || 4)));
-    targets = mergeLiveTrendsWithSeeds(mapped, count);
+
+    let existingMlItemIds: Set<string> | undefined;
+    if (body?.skipExisting !== false) {
+      const existingRows = await c.env.DB.prepare(`SELECT ml_item_id FROM products WHERE ml_item_id IS NOT NULL`).all<{
+        ml_item_id: string;
+      }>();
+      existingMlItemIds = new Set((existingRows.results || []).map((r) => String(r.ml_item_id).toUpperCase()));
+    }
+
+    const count = Math.min(10, Math.max(1, Number(body?.count || 4)));
+    targets = mergeLiveTrendsWithSeeds(mapped, count, {
+      existingMlItemIds,
+      includeDynamicTrends: body?.includeDynamicTrends !== false,
+    });
+  }
+
+  if (targets.length === 0) {
+    return c.json({ ok: false, error: 'Ya scrapeaste todas las semillas/tendencias actuales. Prueba con búsqueda libre o con Playwright en ML.' }, 422);
   }
 
   const scraped = [];
   for (const target of targets) {
-    const item = await scrapeKeywordToProduct(target).catch(() => null);
-    if (item) scraped.push(item);
+    const items = await scrapeKeywordToProducts(target, perQuery).catch(() => []);
+    for (const item of items) scraped.push(item);
   }
 
   if (scraped.length === 0) {
@@ -173,13 +203,173 @@ adminApiRoutes.post('/trends/scrape', async (c) => {
   });
 });
 
+// Auditoría y lista de productos pendientes de link referido (accesible desde Admin UI y CLI affiliate:sync)
+adminApiRoutes.get('/affiliates/missing', async (c) => {
+  if (!(await isIngestAuthorized(c))) {
+    return c.json({ ok: false, error: 'No autorizado' }, 401);
+  }
+  const filter = c.req.query('filter') || 'missing'; // missing | listado | ready | all
+  const db = getDb(c.env);
+  const allRows = await db.select().from(products).orderBy(desc(products.trendScore), desc(products.updatedAt)).limit(500);
+
+  let verifiedOfficial = 0;
+  let verifiedTagged = 0;
+  let missingAffiliate = 0;
+  let listadoUrls = 0;
+  let readyForLinkbuilder = 0;
+
+  const enriched = allRows.map((p) => {
+    const affiliateKind = classifyAffiliateUrl(p.affiliateUrl);
+    const hasOfficial = affiliateKind === 'short_official' || affiliateKind === 'social_list';
+    const hasTagged = affiliateKind === 'tagged_params';
+    const linkbuilderEligible = isEligibleProductUrlForLinkbuilder(p.publicMlUrl);
+    const isListado = !linkbuilderEligible && p.publicMlUrl.includes('listado.mercadolibre');
+
+    if (hasOfficial) verifiedOfficial++;
+    else if (hasTagged) verifiedTagged++;
+    else missingAffiliate++;
+
+    if (isListado) listadoUrls++;
+    if (!hasOfficial && linkbuilderEligible) readyForLinkbuilder++;
+
+    return {
+      id: p.id,
+      mlItemId: p.mlItemId,
+      slug: p.slug,
+      title: p.title,
+      priceClp: p.priceClp,
+      discountPct: p.discountPct,
+      status: p.status,
+      imageUrl: p.imageUrl,
+      trendBadge: p.trendBadge,
+      publicMlUrl: p.publicMlUrl,
+      affiliateUrl: p.affiliateUrl,
+      affiliateKind,
+      hasVerifiedAffiliate: hasOfficial || hasTagged,
+      linkbuilderEligible,
+      isListado,
+    };
+  });
+
+  const items = enriched.filter((item) => {
+    if (filter === 'all') return true;
+    if (filter === 'listado') return item.isListado;
+    if (filter === 'ready') return !item.hasVerifiedAffiliate && item.linkbuilderEligible;
+    return item.affiliateKind !== 'short_official' && item.affiliateKind !== 'social_list';
+  });
+
+  return c.json({
+    ok: true,
+    stats: {
+      total: allRows.length,
+      verifiedOfficial,
+      verifiedTagged,
+      missingAffiliate,
+      listadoUrls,
+      readyForLinkbuilder,
+    },
+    items,
+  });
+});
+
+const BulkAffiliateUpdateSchema = z.object({
+  publishIfPending: z.boolean().optional().default(true),
+  items: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        affiliateUrl: z.string().url().optional().or(z.literal('')),
+        publicMlUrl: z.string().url().optional().or(z.literal('')),
+        mlItemId: z.string().min(5).max(40).optional(),
+        shortPitch: z.string().max(450).optional(),
+      })
+    )
+    .min(1)
+    .max(100),
+});
+
+// Actualización masiva de links referidos (funciona para productos YA publicados y pendientes, desde UI o CLI)
+adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
+  if (!(await isIngestAuthorized(c))) {
+    return c.json({ ok: false, error: 'No autorizado' }, 401);
+  }
+  const body = await c.req.json().catch(() => null);
+  const parsed = BulkAffiliateUpdateSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Payload inválido', details: parsed.error.flatten() }, 400);
+  }
+
+  const db = getDb(c.env);
+  const nowIso = new Date().toISOString();
+  let updated = 0;
+  let published = 0;
+  const errors: string[] = [];
+
+  for (const entry of parsed.data.items) {
+    const cleanAff = entry.affiliateUrl?.trim() || '';
+    const cleanPub = entry.publicMlUrl?.trim() || '';
+
+    if (!cleanAff && !cleanPub) continue;
+
+    if (cleanAff && !isVerifiedAffiliateUrl(cleanAff)) {
+      errors.push(
+        `Link rechazado para ${entry.id}: "${cleanAff.slice(0, 60)}" no parece un link referido de ML (debe ser mercadolibre.cl/sec/..., meli.la/..., /social/... o incluir matt_word y matt_tool).`
+      );
+      continue;
+    }
+
+    if (cleanPub && !isValidMlHost(cleanPub)) {
+      errors.push(`URL pública inválida para ${entry.id}: debe pertenecer a Mercado Libre Chile.`);
+      continue;
+    }
+
+    const existingRows = await db.select().from(products).where(eq(products.id, entry.id)).limit(1);
+    const existing = existingRows[0];
+    if (!existing) {
+      errors.push(`Producto no encontrado: ${entry.id}`);
+      continue;
+    }
+
+    const patch: Record<string, unknown> = { updatedAt: nowIso };
+    if (cleanAff) {
+      patch.affiliateUrl = cleanAff;
+      if (parsed.data.publishIfPending && existing.status === 'pending_link') {
+        patch.status = 'published';
+        published++;
+      }
+    }
+    if (cleanPub) {
+      patch.publicMlUrl = cleanPub;
+      const extractedId = entry.mlItemId?.trim().toUpperCase() || extractMlItemId(cleanPub);
+      if (extractedId && existing.mlItemId?.startsWith('TREND')) {
+        // Avoid unique constraint collision if another product already owns this MLC ID
+        const clash = await db.select({ id: products.id }).from(products).where(eq(products.mlItemId, extractedId)).limit(1);
+        if (!clash[0] || clash[0].id === existing.id) {
+          patch.mlItemId = extractedId;
+        }
+      }
+    }
+    if (entry.shortPitch?.trim()) {
+      patch.shortPitch = entry.shortPitch.trim();
+    }
+
+    await db.update(products).set(patch).where(eq(products.id, existing.id));
+    updated++;
+  }
+
+  await c.env.CACHE.delete('home:snapshot').catch(() => {});
+  return c.json({ ok: true, updated, published, errors });
+});
+
 // Middleware de sesión Admin para el resto de rutas API
 adminApiRoutes.use('*', async (c, next) => {
   if (
     c.req.path.endsWith('/ingest') ||
     c.req.path.endsWith('/scrape-targets') ||
     c.req.path.endsWith('/trends/refresh') ||
-    c.req.path.endsWith('/trends/scrape')
+    c.req.path.endsWith('/trends/scrape') ||
+    c.req.path.endsWith('/affiliates/missing') ||
+    c.req.path.endsWith('/affiliates/bulk-update')
   ) {
     await next();
     return;
@@ -188,6 +378,60 @@ adminApiRoutes.use('*', async (c, next) => {
     return c.json({ ok: false, error: 'Sesión de administrador requerida' }, 401);
   }
   await next();
+});
+
+// Inspeccionar 1 enlace de afiliado de ejemplo para detectar matt_word y matt_tool del usuario
+adminApiRoutes.post('/affiliates/inspect-link', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { url?: string } | null;
+  const rawUrl = typeof body?.url === 'string' ? body.url.trim() : '';
+  if (!rawUrl) {
+    return c.json({ ok: false, error: 'Pega un enlace de ejemplo generado en tu Central de Afiliados.' }, 400);
+  }
+  const result = await inspectMlAffiliateRedirect(rawUrl);
+  return c.json(result, result.ok ? 200 : 422);
+});
+
+// Actualización rápida de links de un producto individual desde /admin/productos o /admin/afiliados
+adminApiRoutes.patch('/products/:id/links', async (c) => {
+  const id = c.req.param('id');
+  const body = (await c.req.json().catch(() => null)) as { affiliateUrl?: string; publicMlUrl?: string } | null;
+  const cleanAff = typeof body?.affiliateUrl === 'string' ? body.affiliateUrl.trim() : '';
+  const cleanPub = typeof body?.publicMlUrl === 'string' ? body.publicMlUrl.trim() : '';
+
+  if (!cleanAff && !cleanPub) {
+    return c.json({ ok: false, error: 'Envía al menos affiliateUrl o publicMlUrl' }, 400);
+  }
+  if (cleanAff && !isVerifiedAffiliateUrl(cleanAff)) {
+    return c.json(
+      {
+        ok: false,
+        error:
+          'Ese enlace no parece un link de referido de Mercado Libre (debe ser mercadolibre.cl/sec/..., meli.la/..., /social/... o incluir matt_word y matt_tool).',
+      },
+      400
+    );
+  }
+  if (cleanPub && !isValidMlHost(cleanPub)) {
+    return c.json({ ok: false, error: 'La URL pública debe ser de Mercado Libre.' }, 400);
+  }
+
+  const db = getDb(c.env);
+  const existingRows = await db.select().from(products).where(eq(products.id, id)).limit(1);
+  const existing = existingRows[0];
+  if (!existing) {
+    return c.json({ ok: false, error: 'Producto no encontrado' }, 404);
+  }
+
+  const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  if (cleanAff) {
+    patch.affiliateUrl = cleanAff;
+    if (existing.status === 'pending_link') patch.status = 'published';
+  }
+  if (cleanPub) patch.publicMlUrl = cleanPub;
+
+  await db.update(products).set(patch).where(eq(products.id, id));
+  await c.env.CACHE.delete('home:snapshot').catch(() => {});
+  return c.json({ ok: true, id, affiliateKind: cleanAff ? classifyAffiliateUrl(cleanAff) : classifyAffiliateUrl(existing.affiliateUrl) });
 });
 
 adminApiRoutes.get('/analytics', async (c) => {
@@ -548,6 +792,11 @@ adminApiRoutes.post('/settings', async (c) => {
     'tiktok_url',
     'instagram_url',
     'affiliate_disclosure',
+    'ml_affiliate_matt_word',
+    'ml_affiliate_matt_tool',
+    'ml_affiliate_tag',
+    'ml_affiliate_auto_fallback',
+    'ml_affiliate_profile_url',
     'scraper_targets_json',
   ];
 
@@ -564,6 +813,13 @@ adminApiRoutes.post('/settings', async (c) => {
 
 adminApiRoutes.get('/products/list', async (c) => {
   const db = getDb(c.env);
-  const rows = await db.select().from(products).orderBy(desc(products.updatedAt)).limit(200);
-  return c.json({ ok: true, products: rows });
+  const rows = await db.select().from(products).orderBy(desc(products.updatedAt)).limit(500);
+  return c.json({
+    ok: true,
+    products: rows.map((p) => ({
+      ...p,
+      affiliateKind: classifyAffiliateUrl(p.affiliateUrl),
+      linkbuilderEligible: isEligibleProductUrlForLinkbuilder(p.publicMlUrl),
+    })),
+  });
 });

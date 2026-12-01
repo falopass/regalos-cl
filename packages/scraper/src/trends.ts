@@ -215,6 +215,7 @@ export const CURATED_CHILE_TREND_SEEDS: TrendScrapeTarget[] = [
   {
     keyword: 'calendario de adviento',
     searchQuery: 'calendario de adviento belleza maquillaje',
+    mustInclude: ['calendario'],
     videoQuery: 'calendario de adviento maquillaje belleza unboxing espanol',
     trendBadge: 'Tendencia ML +333%',
     trendScore: 100,
@@ -460,6 +461,898 @@ export const CURATED_CHILE_TREND_SEEDS: TrendScrapeTarget[] = [
     maxPrice: 49990,
     exclude: ['filtro', 'repuesto', 'bomba sola'],
   },
+
+  // === BAJO $10.000 · AMIGO SECRETO · DETALLES QUE SÍ GUSTAN ===
+  {
+    keyword: 'juego de cartas uno',
+    searchQuery: 'juego de cartas uno mattel',
+    mustInclude: ['uno'],
+    videoQuery: 'juego de cartas uno flip no mercy review espanol',
+    trendBadge: 'Bajo $10.000',
+    trendScore: 91,
+    soldLabel: 'Clásico amigo secreto',
+    shortPitch: 'El infaltable de sobremesas, viajes y amigo secreto: barato, liviano y lo juega cualquier persona desde 7 años.',
+    watchOut: 'Fíjate si eliges la edición clásica, UNO Flip o No Mercy (la versión más intensa y viral).',
+    occasions: ['amigo-secreto', 'cumpleanos', 'navidad', 'dia-del-nino', 'regalo-sorpresa'],
+    audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes', 'oficina-amigo-secreto', 'pareja'],
+    minPrice: 4990,
+    maxPrice: 16990,
+  },
+  {
+    keyword: 'cubo rubik magnetico',
+    searchQuery: 'cubo rubik 3x3 magnetico',
+    videoQuery: 'cubo rubik magnetico speedcube unboxing review espanol',
+    trendBadge: 'Bajo $12.000',
+    trendScore: 86,
+    soldLabel: 'Antiestrés y agilidad mental',
+    shortPitch: 'Gira suave y rápido gracias a sus imanes internos; excelente detalle bajo $10.000 para niños, jóvenes y escritorio.',
+    watchOut: 'Evita los cubos de plástico duro antiguos; busca versiones stickerless (sin pegatinas que se despeguen).',
+    occasions: ['amigo-secreto', 'cumpleanos', 'dia-del-nino', 'regalo-sorpresa'],
+    audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes', 'oficina-amigo-secreto'],
+    minPrice: 3990,
+    maxPrice: 18990,
+  },
+  {
+    keyword: 'espumador leche electrico',
+    searchQuery: 'espumador de leche electrico batidor cafe',
+    videoQuery: 'espumador de leche electrico cafe latte review',
+    trendBadge: 'Bajo $10.000',
+    trendScore: 87,
+    soldLabel: 'Hit oficina y cafeteros',
+    shortPitch: 'Hace espuma cremosa en 20 segundos para café, matcha o chocolate caliente; detalle útil y súper agradecido.',
+    watchOut: 'Revisa si es recargable por USB-C o usa pilas AA, y si incluye soporte metálico.',
+    occasions: ['amigo-secreto', 'cumpleanos', 'dia-de-la-madre', 'navidad', 'regalo-sorpresa'],
+    audiences: ['oficina-amigo-secreto', 'mujeres', 'mama', 'hombres', 'hogar-mascotas'],
+    minPrice: 4990,
+    maxPrice: 19990,
+  },
+  {
+    keyword: 'luz lectura libro led clip',
+    searchQuery: 'luz lectura libro led recargable pinza',
+    videoQuery: 'lampara luz lectura libros recargable review',
+    trendBadge: 'Bajo $12.000',
+    trendScore: 85,
+    soldLabel: 'Favorito lectores',
+    shortPitch: 'Pinza flexible con luz cálida regulable que no molesta a quien duerme al lado; ideal para lectores nocturnos.',
+    watchOut: 'Prefiere modelos recargables por USB con al menos 3 tonos de luz (cálida, neutra y fría).',
+    occasions: ['amigo-secreto', 'cumpleanos', 'navidad', 'dia-de-la-madre', 'dia-del-padre'],
+    audiences: ['mujeres', 'hombres', 'abuelos', 'adolescentes', 'oficina-amigo-secreto'],
+    minPrice: 4990,
+    maxPrice: 16990,
+  },
+  {
+    keyword: 'vela aromatica cera soja',
+    searchQuery: 'vela aromatica cera de soja regalo',
+    videoQuery: 'velas aromaticas cera soja decoracion regalo',
+    trendBadge: 'Detalle seguro',
+    trendScore: 84,
+    soldLabel: 'Top amigo secreto',
+    shortPitch: 'Vela de cera vegetal en frasco reutilizable con aroma suave; queda bien en escritorio, velador o living.',
+    watchOut: 'Revisa los gramos (180 g o más dura sobre 35 horas) y elige aromas neutros como vainilla, lavanda o sándalo.',
+    occasions: ['amigo-secreto', 'dia-de-la-madre', 'cumpleanos', 'aniversario-pareja', 'navidad'],
+    audiences: ['mujeres', 'mama', 'oficina-amigo-secreto', 'pareja', 'hogar-mascotas'],
+    minPrice: 5990,
+    maxPrice: 24990,
+  },
+  {
+    keyword: 'prensa francesa cafetera',
+    searchQuery: 'cafetera prensa francesa vidrio acero',
+    videoQuery: 'cafetera prensa francesa como usar review',
+    trendBadge: 'Top cafeteros',
+    trendScore: 88,
+    soldLabel: 'Regalo versátil',
+    shortPitch: 'Prepara café de grano o té en hojas en 4 minutos sin cápsulas ni electricidad; elegante y duradera.',
+    watchOut: 'El tamaño de 600 ml rinde 2-3 tazas y el de 1 litro sirve para compartir en la mesa.',
+    occasions: ['amigo-secreto', 'cumpleanos', 'dia-de-la-madre', 'dia-del-padre', 'navidad'],
+    audiences: ['oficina-amigo-secreto', 'mama', 'papa', 'abuelos', 'hogar-mascotas'],
+    minPrice: 7990,
+    maxPrice: 34990,
+    exclude: ['repuesto', 'filtro solo'],
+  },
+  {
+    keyword: 'set lapices plumones brush pen',
+    searchQuery: 'set plumones doble punta lettering estuche',
+    videoQuery: 'plumones marcadores doble punta brush pen unboxing review',
+    trendBadge: 'Creativo viral',
+    trendScore: 89,
+    soldLabel: 'Top niños y adolescentes',
+    shortPitch: 'Estuche con decenas de colores vibrantes punta pincel y fina; furor para lettering, mandalas y dibujos.',
+    watchOut: 'Confirma si son a base de agua (lavables, no traspasan tanto) o alcohol (profesionales, requieren papel grueso).',
+    occasions: ['cumpleanos', 'dia-del-nino', 'navidad', 'amigo-secreto'],
+    audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes', 'oficina-amigo-secreto'],
+    minPrice: 6990,
+    maxPrice: 29990,
+  },
+  {
+    keyword: 'taza termica acero inoxidable',
+    searchQuery: 'taza termica acero inoxidable tapa antiderrame',
+    videoQuery: 'taza termica cafe acero inoxidable review',
+    trendBadge: 'Top oficina',
+    trendScore: 86,
+    soldLabel: 'Éxito en amigo secreto',
+    shortPitch: 'Mantiene el café o té caliente por horas en el escritorio o en el auto sin derramar ni una gota.',
+    watchOut: 'Confirma capacidad (350 a 500 ml es ideal) y que tenga sello de silicona en la tapa.',
+    occasions: ['amigo-secreto', 'cumpleanos', 'dia-del-padre', 'dia-de-la-madre', 'navidad'],
+    audiences: ['oficina-amigo-secreto', 'hombres', 'mujeres', 'papa', 'mama'],
+    minPrice: 6990,
+    maxPrice: 24990,
+  },
+
+  // === BEBÉS 0-2 Y BABY SHOWER ===
+  {
+    keyword: 'set alimentacion silicona bebe',
+    searchQuery: 'set alimentacion silicona bebe plato ventosa',
+    videoQuery: 'set alimentacion blw silicona bebe unboxing review',
+    trendBadge: 'Top Baby Shower',
+    trendScore: 90,
+    soldLabel: 'Súper útil para papás',
+    shortPitch: 'Plato con ventosa antivuelco, babero con bolsillo, vaso y cubiertos suaves libres de BPA; resuelve el inicio de comidas.',
+    watchOut: 'Elige tonos neutros (salvia, beige o terracota) si aún no sabes los gustos de decoración de los papás.',
+    occasions: ['bautizo-baby-shower', 'cumpleanos', 'navidad'],
+    audiences: ['bebes-0-2'],
+    minPrice: 8990,
+    maxPrice: 29990,
+  },
+  {
+    keyword: 'cactus bailarin juguete bebe',
+    searchQuery: 'cactus bailarin repite voz juguete',
+    videoQuery: 'cactus bailarin repite voz juguete bebe unboxing',
+    trendBadge: 'Viral bebés',
+    trendScore: 87,
+    soldLabel: 'Risas garantizadas',
+    shortPitch: 'Baila, ilumina y repite todo lo que escucha con voz divertida; hipnotiza a guaguas y niños pequeños.',
+    watchOut: 'Prefiere la versión recargable por USB para no gastar pilas AA cada semana.',
+    occasions: ['bautizo-baby-shower', 'cumpleanos', 'dia-del-nino', 'navidad'],
+    audiences: ['bebes-0-2', 'ninos-3-5'],
+    minPrice: 6990,
+    maxPrice: 19990,
+  },
+  {
+    keyword: 'espanta cuco proyector estrellas bebe',
+    searchQuery: 'espanta cuco proyector estrellas musical bebe',
+    videoQuery: 'proyector estrellas espanta cuco bebe cuna review',
+    trendBadge: 'Favorito papás',
+    trendScore: 88,
+    soldLabel: 'Ayuda a dormir',
+    shortPitch: 'Luz nocturna suave con proyección de cielo estrellado y melodías relajantes para la rutina de sueño del bebé.',
+    watchOut: 'Revisa si trae temporizador de apagado automático y si funciona enchufado por USB.',
+    occasions: ['bautizo-baby-shower', 'navidad', 'cumpleanos'],
+    audiences: ['bebes-0-2', 'ninos-3-5'],
+    minPrice: 9990,
+    maxPrice: 34990,
+  },
+  {
+    keyword: 'bloques madera montessori bebe',
+    searchQuery: 'juguete madera montessori encaje apilable bebe',
+    videoQuery: 'juguetes madera montessori bebe 1 ano unboxing review',
+    trendBadge: 'Montessori 0-2',
+    trendScore: 86,
+    soldLabel: 'Estimulación temprana',
+    shortPitch: 'Piezas grandes de madera lijada con pinturas no tóxicas para desarrollar coordinación y agarre sin pantallas.',
+    watchOut: 'Confirma que las piezas sean grandes (sin riesgo de asfixia) y con bordes redondeados.',
+    occasions: ['bautizo-baby-shower', 'cumpleanos', 'dia-del-nino', 'navidad'],
+    audiences: ['bebes-0-2', 'ninos-3-5'],
+    minPrice: 9990,
+    maxPrice: 34990,
+  },
+  {
+    keyword: 'set mantas muselina bebe',
+    searchQuery: 'set mantas muselina algodon bebe recien nacido',
+    videoQuery: 'mantas muselina bebe recien nacido usos review',
+    trendBadge: 'Básico Baby Shower',
+    trendScore: 84,
+    soldLabel: 'Clásico recién nacido',
+    shortPitch: 'Telas respirables 100% algodón que sirven para arropar, tapar el coche o usar en la lactancia todo el año.',
+    watchOut: 'Busca medidas amplias de 120x120 cm para que puedan usarlas varios meses.',
+    occasions: ['bautizo-baby-shower', 'navidad'],
+    audiences: ['bebes-0-2'],
+    minPrice: 9990,
+    maxPrice: 32990,
+  },
+
+  // === NIÑOS 3-5, 6-8 Y 9-12 ===
+  {
+    keyword: 'maleta arte dibujo ninos',
+    searchQuery: 'maleta set arte dibujo pintar ninos',
+    videoQuery: 'maleta set de arte dibujo ninos 150 piezas unboxing',
+    trendBadge: 'Top cumpleaños',
+    trendScore: 90,
+    soldLabel: 'Regalo grande a buen precio',
+    shortPitch: 'Maletín completo con lápices, acuarelas, crayones y plumones que se ve enorme al abrirlo y cuesta poco.',
+    watchOut: 'Fíjate en la cantidad de piezas (150 o 208 piezas) y si el estuche trae cierre firme para transportar.',
+    occasions: ['cumpleanos', 'dia-del-nino', 'navidad', 'regalo-sorpresa'],
+    audiences: ['ninos-3-5', 'ninos-6-8', 'ninos-9-12'],
+    minPrice: 7990,
+    maxPrice: 29990,
+  },
+  {
+    keyword: 'set plastilina play doh',
+    searchQuery: 'set play doh plastilina',
+    mustInclude: ['play'],
+    videoQuery: 'play doh set cocina heladeria unboxing espanol',
+    trendBadge: 'Clásico 3-6 años',
+    trendScore: 89,
+    soldLabel: 'Horas de juego creativo',
+    shortPitch: 'Set temático Play-Doh con moldes y potes de masa no tóxica; garantía de entretenimiento tranquilo en casa.',
+    watchOut: 'Revisa cuántos potes de masa incluye la caja (si trae pocos, conviene sumar un pack extra).',
+    occasions: ['cumpleanos', 'dia-del-nino', 'navidad'],
+    audiences: ['ninos-3-5', 'ninos-6-8'],
+    minPrice: 9990,
+    maxPrice: 44990,
+  },
+  {
+    keyword: 'arena magica cinetica ninos',
+    searchQuery: 'arena magica cinetica set moldes ninos',
+    videoQuery: 'arena magica kinetic sand set moldes unboxing review',
+    trendBadge: 'Sensorial top',
+    trendScore: 86,
+    soldLabel: 'No se seca ni ensucia',
+    shortPitch: 'Arena moldeable que se pega solo entre sí y nunca se seca; viene con moldes y bandeja para jugar en casa.',
+    watchOut: 'Confirma que incluya al menos 1 kg de arena y bandeja contenedora para mantener el orden.',
+    occasions: ['cumpleanos', 'dia-del-nino', 'navidad', 'regalo-sorpresa'],
+    audiences: ['ninos-3-5', 'ninos-6-8'],
+    minPrice: 8990,
+    maxPrice: 34990,
+  },
+  {
+    keyword: 'lego creator 3 en 1',
+    searchQuery: 'lego creator 3 en 1',
+    mustInclude: ['lego'],
+    videoQuery: 'lego creator 3 en 1 unboxing armado review espanol',
+    trendBadge: '3 juguetes en 1',
+    trendScore: 92,
+    soldLabel: 'Top ventas LEGO Chile',
+    shortPitch: 'Permite armar 3 modelos diferentes con la misma caja; rinde el triple de juego para niños de 6 a 12 años.',
+    watchOut: 'Verifica la edad mínima (usualmente 6+, 7+ u 8+) por las piezas pequeñas.',
+    occasions: ['cumpleanos', 'dia-del-nino', 'navidad'],
+    audiences: ['ninos-6-8', 'ninos-9-12'],
+    minPrice: 11990,
+    maxPrice: 69990,
+  },
+  {
+    keyword: 'muneca barbie set',
+    searchQuery: 'muneca barbie accesorios original mattel',
+    mustInclude: ['barbie'],
+    videoQuery: 'barbie dreamhouse accesorios unboxing review espanol',
+    trendBadge: 'Clásico infantil',
+    trendScore: 88,
+    soldLabel: 'Infaltable en cumpleaños',
+    shortPitch: 'Muñeca Barbie original con accesorios temáticos; un acierto clásico que siempre emociona al abrir el papel.',
+    watchOut: 'Confirma que sea marca Mattel original y revisa qué accesorios vienen dentro de la caja.',
+    occasions: ['cumpleanos', 'dia-del-nino', 'navidad'],
+    audiences: ['ninos-3-5', 'ninos-6-8'],
+    minPrice: 9990,
+    maxPrice: 59990,
+    exclude: ['pijama', 'polera', 'zapatilla', 'mochila', 'estuche'],
+  },
+  {
+    keyword: 'patines ajustables ninos',
+    searchQuery: 'patines en linea ajustables ninos luces',
+    videoQuery: 'patines ajustables ninos ruedas led review',
+    trendBadge: 'Aire libre top',
+    trendScore: 87,
+    soldLabel: 'Crece con el pie',
+    shortPitch: 'Patines extensibles en 4 tallas que acompañan varios años de crecimiento, muchos con ruedas con luz LED.',
+    watchOut: 'Revisa el rango de tallas (S, M, L) y si incluye casco y protecciones de muñeca y rodilla.',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-nino'],
+    audiences: ['ninos-6-8', 'ninos-9-12'],
+    minPrice: 24990,
+    maxPrice: 89990,
+    exclude: ['funda', 'rueda sola', 'repuesto'],
+  },
+  {
+    keyword: 'juego de mesa catan',
+    searchQuery: 'juego de mesa catan devir espanol',
+    mustInclude: ['catan'],
+    videoQuery: 'catan juego de mesa como jugar unboxing espanol',
+    trendBadge: 'Top estrategia',
+    trendScore: 93,
+    soldLabel: 'El rey de los juegos modernos',
+    shortPitch: 'El juego de mesa de estrategia más popular en Chile: ideal para tardes familiares, preadolescentes y grupos de amigos.',
+    watchOut: 'Asegúrate de comprar el juego base Devir en español y no una expansión que requiere el base.',
+    occasions: ['navidad', 'cumpleanos', 'aniversario-pareja'],
+    audiences: ['ninos-9-12', 'adolescentes', 'hombres', 'mujeres', 'pareja'],
+    minPrice: 24990,
+    maxPrice: 59990,
+    exclude: ['expansion', 'ampliacion', 'funda'],
+  },
+  {
+    keyword: 'juego de mesa dixit',
+    searchQuery: 'juego de mesa dixit espanol',
+    mustInclude: ['dixit'],
+    videoQuery: 'juego de mesa dixit unboxing como se juega',
+    trendBadge: 'Familiar premiado',
+    trendScore: 88,
+    soldLabel: 'Arte y creatividad',
+    shortPitch: 'Cartas ilustradas preciosas donde hay que adivinar historias y pistas; une a niños, jóvenes y abuelos en la misma mesa.',
+    watchOut: 'Verifica que sea el juego base (con tablero y conejitos de madera) y no solo un mazo de expansión.',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-nino', 'amigo-secreto'],
+    audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes', 'abuelos', 'mujeres'],
+    minPrice: 19990,
+    maxPrice: 49990,
+    exclude: ['expansion', 'memories', 'harmonies', 'mirrors'],
+  },
+  {
+    keyword: 'juego de mesa exploding kittens',
+    searchQuery: 'exploding kittens juego de cartas espanol',
+    mustInclude: ['exploding'],
+    videoQuery: 'exploding kittens como se juega unboxing espanol',
+    trendBadge: 'Risas aseguradas',
+    trendScore: 87,
+    soldLabel: 'Éxito juvenil',
+    shortPitch: 'Juego rápido de cartas con humor absurdo y gatitos explosivos; partidas de 15 minutos que enganchan al instante.',
+    watchOut: 'Confirma que la caja indique idioma español.',
+    occasions: ['cumpleanos', 'amigo-secreto', 'navidad', 'regalo-sorpresa'],
+    audiences: ['ninos-9-12', 'adolescentes', 'oficina-amigo-secreto', 'pareja'],
+    minPrice: 12990,
+    maxPrice: 34990,
+  },
+  {
+    keyword: 'microscopio infantil ciencia',
+    searchQuery: 'microscopio infantil educativo ciencia ninos',
+    videoQuery: 'microscopio infantil para ninos unboxing prueba review',
+    trendBadge: 'Educativo STEM',
+    trendScore: 85,
+    soldLabel: 'Curiosidad real',
+    shortPitch: 'Kit científico con luz LED y portaobjetos para observar hojas, insectos y telas; regala curiosidad en vez de pantallas.',
+    watchOut: 'Revisa si trae pilas AA y muestras preparadas listas para mirar al abrir la caja.',
+    occasions: ['cumpleanos', 'dia-del-nino', 'navidad'],
+    audiences: ['ninos-6-8', 'ninos-9-12'],
+    minPrice: 11990,
+    maxPrice: 49990,
+  },
+  {
+    keyword: 'teclado piano musical ninos',
+    searchQuery: 'teclado piano musical electronico ninos',
+    videoQuery: 'teclado piano electronico principiantes ninos unboxing review',
+    trendBadge: 'Talento musical',
+    trendScore: 86,
+    soldLabel: 'Iniciación musical',
+    shortPitch: 'Teclado electrónico con ritmos y demos integrados para aprender canciones desde el primer día.',
+    watchOut: 'Los modelos de 54 o 61 teclas sirven mucho más tiempo que los mini de 37 teclas; confirma si incluye atril y cable.',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-nino'],
+    audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'],
+    minPrice: 19990,
+    maxPrice: 99990,
+    exclude: ['funda', 'pedestal solo', 'atril solo'],
+  },
+  {
+    keyword: 'ajedrez magnetico madera',
+    searchQuery: 'ajedrez magnetico plegable madera',
+    videoQuery: 'ajedrez magnetico madera plegable unboxing review',
+    trendBadge: 'Clásico eterno',
+    trendScore: 85,
+    soldLabel: 'Para todas las edades',
+    shortPitch: 'Tablero plegable con piezas imantadas que se guardan dentro; ideal para aprender en familia o llevar de vacaciones.',
+    watchOut: 'Revisa las dimensiones abierto (ideal 29x29 cm o 34x34 cm para que las piezas sean cómodas).',
+    occasions: ['cumpleanos', 'navidad', 'dia-del-padre', 'dia-del-nino'],
+    audiences: ['ninos-6-8', 'ninos-9-12', 'papa', 'abuelos'],
+    minPrice: 9990,
+    maxPrice: 45000,
+  },
+  {
+    keyword: 'mini dron ninos control remoto',
+    searchQuery: 'mini drone ninos principiantes proteccion helices',
+    videoQuery: 'mini drone para ninos principiantes unboxing prueba',
+    trendBadge: 'Sorpresa niños',
+    trendScore: 87,
+    soldLabel: 'Súper entretenido',
+    shortPitch: 'Mini dron liviano con protectores de hélice y despegue en un botón, pensado para aprender a volar sin romperlo.',
+    watchOut: 'La batería suele durar 7-10 min; si puedes, elige un pack con 2 o 3 baterías incluidas.',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-nino'],
+    audiences: ['ninos-6-8', 'ninos-9-12', 'adolescentes'],
+    minPrice: 16990,
+    maxPrice: 69990,
+    exclude: ['helice repuesto', 'bateria sola', 'estuche'],
+  },
+
+  // === ADOLESCENTES Y GAMERS ===
+  {
+    keyword: 'teclado mecanico gamer rgb',
+    searchQuery: 'teclado mecanico gamer rgb 60 porciento',
+    videoQuery: 'teclado mecanico gamer economico rgb unboxing review espanol',
+    trendBadge: 'Top setup gamer',
+    trendScore: 92,
+    soldLabel: 'Favorito adolescentes',
+    shortPitch: 'Teclado compacto con switches mecánicos e iluminación RGB; mejora al instante cualquier escritorio de estudio o gaming.',
+    watchOut: 'Revisa el tipo de switch (Red es silencioso, Blue hace clic fuerte) y si trae distribución en español con letra Ñ.',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-nino'],
+    audiences: ['ninos-9-12', 'adolescentes', 'hombres'],
+    minPrice: 19990,
+    maxPrice: 79990,
+    exclude: ['keycaps', 'funda', 'reposamunecas'],
+  },
+  {
+    keyword: 'mouse gamer inalambrico',
+    searchQuery: 'mouse gamer inalambrico logitech razer',
+    videoQuery: 'logitech g305 mouse gamer inalambrico review espanol',
+    trendBadge: 'Best-seller gamer',
+    trendScore: 91,
+    soldLabel: 'Alta precisión sin cables',
+    shortPitch: 'Mouse liviano con sensor preciso y meses de autonomía; regalo seguro para adolescentes, gamers y estudiantes.',
+    watchOut: 'Confirma si funciona con pila AA (dura meses) o carga USB-C.',
+    occasions: ['navidad', 'cumpleanos', 'amigo-secreto'],
+    audiences: ['adolescentes', 'hombres', 'ninos-9-12', 'oficina-amigo-secreto'],
+    minPrice: 14990,
+    maxPrice: 69990,
+    exclude: ['mousepad', 'skates', 'grip', 'funda'],
+  },
+  {
+    keyword: 'audifonos bluetooth over ear jbl',
+    searchQuery: 'audifonos bluetooth jbl tune',
+    mustInclude: ['jbl'],
+    videoQuery: 'jbl tune 520bt audifonos bluetooth unboxing review espanol',
+    trendBadge: 'Top audio Chile',
+    trendScore: 94,
+    soldLabel: 'Más de 40h de batería',
+    shortPitch: 'Audífonos cómodos con graves potentes y batería que aguanta toda la semana de colegio, universidad o teletrabajo.',
+    watchOut: 'El 520BT apoya sobre la oreja (on-ear) y el 720BT la cubre completa (over-ear, más aislante).',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-nino', 'dia-del-padre'],
+    audiences: ['adolescentes', 'mujeres', 'hombres', 'ninos-9-12'],
+    minPrice: 24990,
+    maxPrice: 89990,
+    exclude: ['almohadilla', 'funda', 'estuche', 'cable'],
+  },
+  {
+    keyword: 'smartwatch xiaomi redmi watch',
+    searchQuery: 'smartwatch xiaomi redmi watch',
+    mustInclude: ['xiaomi'],
+    videoQuery: 'xiaomi redmi watch 5 active unboxing review espanol',
+    trendBadge: 'Top smartwatch',
+    trendScore: 93,
+    soldLabel: 'Calidad-precio líder',
+    shortPitch: 'Pantalla brillante, notificaciones de WhatsApp, seguimiento deportivo y batería de hasta 2 semanas por una fracción del precio.',
+    watchOut: 'Verifica si el modelo incluye GPS integrado (versión Lite/Pro) o usa el GPS del celular.',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-padre', 'dia-de-la-madre'],
+    audiences: ['adolescentes', 'hombres', 'mujeres', 'papa', 'mama'],
+    minPrice: 24990,
+    maxPrice: 119990,
+    exclude: ['correa', 'mica', 'lamina', 'carcasa', 'cargador'],
+  },
+  {
+    keyword: 'tira luces led rgb habitacion',
+    searchQuery: 'tira luces led rgb wifi control remoto 5 metros',
+    videoQuery: 'tira led rgb pieza habitacion instalacion review',
+    trendBadge: 'Viral piezas',
+    trendScore: 88,
+    soldLabel: 'Transforma cualquier pieza',
+    shortPitch: 'Cinta LED adhesiva con millones de colores, control desde app o control remoto y modo ritmo musical.',
+    watchOut: 'Revisa los metros (5m o 10m) y que incluya fuente de poder enchufe Chile lista para usar.',
+    occasions: ['cumpleanos', 'amigo-secreto', 'navidad', 'regalo-sorpresa'],
+    audiences: ['adolescentes', 'ninos-9-12'],
+    minPrice: 6990,
+    maxPrice: 24990,
+  },
+  {
+    keyword: 'funko pop coleccionable',
+    searchQuery: 'funko pop figura original',
+    mustInclude: ['funko'],
+    videoQuery: 'funko pop coleccion unboxing review espanol',
+    trendBadge: 'Regalo fans',
+    trendScore: 87,
+    soldLabel: 'Top coleccionables',
+    shortPitch: 'Figura coleccionable oficial de anime, Marvel, Disney o música; imposible fallar cuando sabes qué serie ama.',
+    watchOut: 'Verifica que sea Funko original con número de caja y buen embalaje si el destinatario la guarda cerrada.',
+    occasions: ['cumpleanos', 'amigo-secreto', 'navidad', 'regalo-sorpresa'],
+    audiences: ['ninos-9-12', 'adolescentes', 'hombres', 'mujeres', 'oficina-amigo-secreto'],
+    minPrice: 9990,
+    maxPrice: 29990,
+    exclude: ['protector', 'llavero', 'polera'],
+  },
+  {
+    keyword: 'mochila notebook antirrobo usb',
+    searchQuery: 'mochila notebook impermeable puerto usb',
+    videoQuery: 'mochila antirrobo notebook usb impermeable review',
+    trendBadge: 'Práctica y moderna',
+    trendScore: 86,
+    soldLabel: 'Universidad y oficina',
+    shortPitch: 'Mochila resistente al agua con compartimento acolchado para notebook y puerto USB externo para cargar el celular.',
+    watchOut: 'Confirma el tamaño máximo de notebook compatible (15.6" o 17") y que el puerto USB requiere tu propia batería externa.',
+    occasions: ['cumpleanos', 'navidad', 'dia-del-padre'],
+    audiences: ['adolescentes', 'hombres', 'mujeres', 'papa'],
+    minPrice: 14990,
+    maxPrice: 54990,
+  },
+
+  // === MUJERES Y MAMÁ ===
+  {
+    keyword: 'difusor aromaterapia ultrasonico',
+    searchQuery: 'difusor aromaterapia humidificador ultrasonico madera',
+    videoQuery: 'difusor de aromas ultrasonico aceites esenciales review',
+    trendBadge: 'Bienestar top',
+    trendScore: 90,
+    soldLabel: 'Favorito Día de la Madre',
+    shortPitch: 'Perfuma y humidifica silenciosamente con luz cálida relajante; convierte el dormitorio o living en un mini spa.',
+    watchOut: 'Revisa la capacidad (300 ml a 500 ml dura toda la noche) y agrega un frasco de aceite esencial de lavanda o eucalipto.',
+    occasions: ['dia-de-la-madre', 'cumpleanos', 'navidad', 'amigo-secreto', 'aniversario-pareja'],
+    audiences: ['mujeres', 'mama', 'abuelos', 'oficina-amigo-secreto', 'hogar-mascotas'],
+    minPrice: 9990,
+    maxPrice: 39990,
+    exclude: ['aceite solo', 'esencia sola', 'filtro'],
+  },
+  {
+    keyword: 'espejo maquillaje luz led',
+    searchQuery: 'espejo maquillaje luz led touch recargable',
+    videoQuery: 'espejo maquillaje con luz led touch unboxing review',
+    trendBadge: 'Top belleza',
+    trendScore: 89,
+    soldLabel: 'Súper pedido por mujeres',
+    shortPitch: 'Espejo de escritorio con luz LED regulable en 3 tonos para maquillarse o hacer rutina skincare con iluminación pareja.',
+    watchOut: 'Prefiere modelos recargables por USB-C con espejo de aumento desmontable.',
+    occasions: ['dia-de-la-madre', 'cumpleanos', 'navidad', 'amigo-secreto'],
+    audiences: ['mujeres', 'mama', 'adolescentes'],
+    minPrice: 9990,
+    maxPrice: 39990,
+  },
+  {
+    keyword: 'serum vitamina c skincare',
+    searchQuery: 'serum vitamina c acido hialuronico la roche posay loreal',
+    videoQuery: 'serum vitamina c acido hialuronico review dermatologa',
+    trendBadge: 'Skincare top',
+    trendScore: 91,
+    soldLabel: 'Alta recompra Chile',
+    shortPitch: 'Sérum facial iluminador e hidratante de marca reconocida; regalo de autocuidado que realmente se termina usando.',
+    watchOut: 'Compra solo en tiendas oficiales o distribuidores verificados con buena reputación.',
+    occasions: ['dia-de-la-madre', 'cumpleanos', 'navidad', 'aniversario-pareja'],
+    audiences: ['mujeres', 'mama', 'pareja'],
+    minPrice: 12990,
+    maxPrice: 59990,
+  },
+  {
+    keyword: 'joyero organizador viaje',
+    searchQuery: 'joyero organizador viaje cuero sintetico espejo',
+    videoQuery: 'joyero organizador de viaje portatil unboxing review',
+    trendBadge: 'Elegante bajo $15k',
+    trendScore: 86,
+    soldLabel: 'Lindo y práctico',
+    shortPitch: 'Estuche compacto aterciopelado con divisiones para anillos, aros y collares sin que se enreden en la cartera o maleta.',
+    watchOut: 'Revisa las medidas en centímetros para confirmar si buscas versión de viaje (10x10 cm) o velador (20+ cm).',
+    occasions: ['amigo-secreto', 'dia-de-la-madre', 'cumpleanos', 'navidad', 'aniversario-pareja'],
+    audiences: ['mujeres', 'mama', 'adolescentes', 'oficina-amigo-secreto', 'pareja'],
+    minPrice: 6990,
+    maxPrice: 29990,
+  },
+  {
+    keyword: 'plancha pelo gama babyliss',
+    searchQuery: 'alisador plancha de pelo gama remington babyliss',
+    videoQuery: 'alisador plancha de pelo remington gama review espanol',
+    trendBadge: 'Top cuidado cabello',
+    trendScore: 89,
+    soldLabel: 'Best-seller belleza',
+    shortPitch: 'Alisador con placas de cerámica/turmalina y control de temperatura que cuida el pelo y calienta en segundos.',
+    watchOut: 'Confirma que sea 220V para Chile y con cable giratorio 360°.',
+    occasions: ['dia-de-la-madre', 'navidad', 'cumpleanos'],
+    audiences: ['mujeres', 'mama', 'adolescentes'],
+    minPrice: 19990,
+    maxPrice: 89990,
+    exclude: ['funda', 'protector termico'],
+  },
+  {
+    keyword: 'manta frazada sherpa suave',
+    searchQuery: 'manta frazada sherpa polar chiporro sofa',
+    videoQuery: 'manta frazada sherpa suave decoracion sillon',
+    trendBadge: 'Regalo acogedor',
+    trendScore: 87,
+    soldLabel: 'Invierno y sillón',
+    shortPitch: 'Manta ultrasuave tipo chiporro para tardes de película, lectura o velador; todos la usan y se ve increíble doblada.',
+    watchOut: 'Verifica la medida (150x200 cm alcanza perfecto para taparse entero en el sofá).',
+    occasions: ['dia-de-la-madre', 'navidad', 'cumpleanos', 'regalo-sorpresa'],
+    audiences: ['mama', 'abuelos', 'mujeres', 'pareja', 'hogar-mascotas'],
+    minPrice: 11990,
+    maxPrice: 39990,
+  },
+  {
+    keyword: 'tetera vidrio infusor te',
+    searchQuery: 'tetera vidrio borosilicato infusor acero inoxidable',
+    videoQuery: 'tetera de vidrio con infusor de te unboxing review',
+    trendBadge: 'Para amantes del té',
+    trendScore: 85,
+    soldLabel: 'Clásico mamá y abuelos',
+    shortPitch: 'Tetera transparente resistente al calor con filtro de acero para té en hojas e infusiones naturales.',
+    watchOut: 'El vidrio borosilicato resiste agua hirviendo, pero revisa si es apta para fuego directo o solo infusión.',
+    occasions: ['dia-de-la-madre', 'cumpleanos', 'amigo-secreto', 'navidad'],
+    audiences: ['mama', 'abuelos', 'mujeres', 'hogar-mascotas', 'oficina-amigo-secreto'],
+    minPrice: 9990,
+    maxPrice: 34990,
+  },
+
+  // === HOMBRES Y PAPÁ ===
+  {
+    keyword: 'set parrillero asado acero',
+    searchQuery: 'set parrillero asado acero inoxidable maletin',
+    videoQuery: 'set utensilios parrillero asado acero inoxidable unboxing',
+    trendBadge: 'Top Día del Padre',
+    trendScore: 93,
+    soldLabel: 'Favorito asados Chile',
+    shortPitch: 'Maletín con pinza, espátula, tenedor y cuchillo de acero grueso; presentación impecable para fanáticos de la parrilla.',
+    watchOut: 'Fíjate en el largo de los utensilios (sobre 38 cm protege mejor las manos del calor de las brasas).',
+    occasions: ['dia-del-padre', 'cumpleanos', 'navidad'],
+    audiences: ['papa', 'hombres', 'abuelos'],
+    minPrice: 14990,
+    maxPrice: 69990,
+  },
+  {
+    keyword: 'termo stanley clasico',
+    searchQuery: 'termo stanley clasico 1 litro',
+    mustInclude: ['stanley'],
+    videoQuery: 'termo stanley clasico 1 litro prueba agua caliente review',
+    trendBadge: 'Regalo para años',
+    trendScore: 95,
+    soldLabel: 'Top ventas Chile',
+    shortPitch: 'El termo icónico de acero inoxidable que mantiene el agua caliente hasta 24 horas para mate, café o carretera.',
+    watchOut: 'Compra solo a vendedores con reputación verde o tienda oficial y confirma si trae tapón cebador.',
+    occasions: ['dia-del-padre', 'navidad', 'cumpleanos', 'dia-de-la-madre'],
+    audiences: ['papa', 'hombres', 'mujeres', 'mama', 'abuelos'],
+    minPrice: 34990,
+    maxPrice: 89990,
+    exclude: ['tapon', 'repuesto', 'funda', 'bombilla'],
+  },
+  {
+    keyword: 'recortadora barba philips oneblade',
+    searchQuery: 'philips oneblade recortadora barba',
+    mustInclude: ['oneblade'],
+    videoQuery: 'philips oneblade 360 unboxing prueba barba review espanol',
+    trendBadge: 'Top cuidado hombre',
+    trendScore: 94,
+    soldLabel: 'Miles de reseñas 4.9★',
+    shortPitch: 'Recorta, perfila y afeita sin irritar la piel, en seco o bajo la ducha; el regalo más práctico para cualquier hombre.',
+    watchOut: 'Revisa cuántos peines guía y cuchillas de repuesto trae la caja.',
+    occasions: ['dia-del-padre', 'cumpleanos', 'navidad', 'aniversario-pareja'],
+    audiences: ['hombres', 'papa', 'pareja', 'adolescentes'],
+    minPrice: 24990,
+    maxPrice: 79990,
+    exclude: ['repuesto', 'cuchilla', 'cabezal', 'funda'],
+  },
+  {
+    keyword: 'taladro inalambrico percutor',
+    searchQuery: 'taladro inalambrico percutor bateria maletin',
+    videoQuery: 'taladro inalambrico percutor casa cual comprar review',
+    trendBadge: 'Top herramientas',
+    trendScore: 91,
+    soldLabel: 'Útil en toda casa',
+    shortPitch: 'Taladro atornillador inalámbrico con maletín y brocas para arreglos de casa sin pelear con cables ni alargadores.',
+    watchOut: 'Confirma que incluya batería y cargador (algunos se venden "solo herramienta") y que sea 12V o 20V.',
+    occasions: ['dia-del-padre', 'navidad', 'cumpleanos'],
+    audiences: ['papa', 'hombres', 'hogar-mascotas'],
+    minPrice: 29990,
+    maxPrice: 149990,
+    exclude: ['bateria sola', 'cargador solo', 'set brocas'],
+  },
+  {
+    keyword: 'pistola masajeadora muscular',
+    searchQuery: 'pistola masajeadora muscular percusion cabezales',
+    videoQuery: 'pistola de masaje muscular percusion unboxing review espanol',
+    trendBadge: 'Alivio inmediato',
+    trendScore: 90,
+    soldLabel: 'Deporte y oficina',
+    shortPitch: 'Alivia contracturas de espalda, cuello y piernas después de entrenar o trabajar frente al computador; viene con varios cabezales.',
+    watchOut: 'Confirma carga USB-C y que incluya al menos 4 cabezales intercambiables.',
+    occasions: ['dia-del-padre', 'dia-de-la-madre', 'navidad', 'cumpleanos', 'aniversario-pareja'],
+    audiences: ['hombres', 'papa', 'mujeres', 'mama', 'pareja'],
+    minPrice: 14990,
+    maxPrice: 69990,
+  },
+  {
+    keyword: 'cafetera italiana moka bialetti',
+    searchQuery: 'cafetera italiana moka bialetti',
+    mustInclude: ['moka'],
+    videoQuery: 'cafetera italiana moka bialetti como usar review',
+    trendBadge: 'Ícono del café',
+    trendScore: 89,
+    soldLabel: 'Regalo con estilo',
+    shortPitch: 'La clásica cafetera italiana para preparar espresso aromático en la cocina cada mañana; dura décadas.',
+    watchOut: 'El tamaño de 3 tazas equivale a 1 tazón grande; para 2 personas elige 6 tazas. Confirma si sirve para inducción.',
+    occasions: ['dia-del-padre', 'dia-de-la-madre', 'cumpleanos', 'navidad'],
+    audiences: ['papa', 'hombres', 'mama', 'mujeres', 'abuelos', 'hogar-mascotas'],
+    minPrice: 12990,
+    maxPrice: 64990,
+    exclude: ['goma', 'repuesto', 'empaquetadura'],
+  },
+  {
+    keyword: 'billetera cuero rfid hombre',
+    searchQuery: 'billetera cuero hombre bloqueo rfid minimalista',
+    videoQuery: 'billetera minimalista cuero rfid hombre unboxing review',
+    trendBadge: 'Clásico elegante',
+    trendScore: 86,
+    soldLabel: 'Viene en caja regalo',
+    shortPitch: 'Billetera delgada de cuero con protección RFID contra clonación de tarjetas; cómoda para el bolsillo delantero.',
+    watchOut: 'Revisa si trae monedero con cierre o es formato tarjetero delgado según lo que prefiera.',
+    occasions: ['dia-del-padre', 'cumpleanos', 'navidad', 'amigo-secreto', 'aniversario-pareja'],
+    audiences: ['hombres', 'papa', 'pareja', 'abuelos'],
+    minPrice: 11990,
+    maxPrice: 44990,
+  },
+  {
+    keyword: 'set mate termico acero bombilla',
+    searchQuery: 'mate acero inoxidable termico con bombilla',
+    videoQuery: 'mate acero inoxidable termico bombilla unboxing review',
+    trendBadge: 'Favorito Chile',
+    trendScore: 88,
+    soldLabel: 'No necesita curado',
+    shortPitch: 'Mate de acero doble pared que no quema la mano, no junta hongos y viene listo con bombilla de acero inoxidable.',
+    watchOut: 'Confirma si incluye bombilla plana con resorte desmontable para facilitar la limpieza.',
+    occasions: ['dia-del-padre', 'amigo-secreto', 'cumpleanos', 'navidad'],
+    audiences: ['papa', 'hombres', 'abuelos', 'oficina-amigo-secreto', 'mujeres'],
+    minPrice: 8990,
+    maxPrice: 34990,
+  },
+
+  // === ABUELOS ===
+  {
+    keyword: 'cojin masajeador cervical shiatsu',
+    searchQuery: 'masajeador cervical cuello espalda shiatsu calor',
+    videoQuery: 'masajeador cervical shiatsu con calor unboxing review',
+    trendBadge: 'Top bienestar',
+    trendScore: 90,
+    soldLabel: 'Amado por abuelos y papás',
+    shortPitch: 'Rodillos giratorios con calor infrarrojo suave para relajar cuello, hombros y zona lumbar sentado en el sillón.',
+    watchOut: 'Confirma que traiga enchufe 220V para casa (muchos incluyen además adaptador 12V para auto).',
+    occasions: ['dia-de-la-madre', 'dia-del-padre', 'navidad', 'cumpleanos'],
+    audiences: ['abuelos', 'mama', 'papa'],
+    minPrice: 16990,
+    maxPrice: 54990,
+  },
+  {
+    keyword: 'rompecabezas 1000 piezas',
+    searchQuery: 'puzzle rompecabezas 1000 piezas ravensburger clementoni',
+    videoQuery: 'puzzle rompecabezas 1000 piezas ravensburger unboxing',
+    trendBadge: 'Pasatiempo top',
+    trendScore: 85,
+    soldLabel: 'Entrena la mente',
+    shortPitch: 'Puzzle de encaje preciso con paisajes o arte detallado; regala semanas de entretenimiento tranquilo sin pantallas.',
+    watchOut: 'Para adultos mayores, elige paisajes luminosos con zonas de color claras (evita cielos negros uniformes).',
+    occasions: ['navidad', 'cumpleanos', 'dia-de-la-madre', 'dia-del-padre'],
+    audiences: ['abuelos', 'mama', 'papa', 'pareja'],
+    minPrice: 9990,
+    maxPrice: 34990,
+  },
+  {
+    keyword: 'lampara velador touch calida',
+    searchQuery: 'lampara velador touch led recargable luz calida',
+    videoQuery: 'lampara velador touch luz calida recargable review',
+    trendBadge: 'Cómoda y bonita',
+    trendScore: 86,
+    soldLabel: 'Se prende con un toque',
+    shortPitch: 'Se enciende y regula la intensidad con solo tocarla suavemente; ideal para el velador sin buscar interruptores a oscuras.',
+    watchOut: 'Revisa que tenga luz cálida (3000K) regulable y carga USB para usarla incluso si se corta la luz.',
+    occasions: ['navidad', 'cumpleanos', 'dia-de-la-madre', 'amigo-secreto'],
+    audiences: ['abuelos', 'mama', 'mujeres', 'hogar-mascotas', 'oficina-amigo-secreto'],
+    minPrice: 9990,
+    maxPrice: 34990,
+  },
+  {
+    keyword: 'marco de fotos digital wifi',
+    searchQuery: 'marco de fotos digital pantalla wifi',
+    videoQuery: 'marco de fotos digital wifi frameo unboxing review espanol',
+    trendBadge: 'Regalo emocionante',
+    trendScore: 91,
+    soldLabel: 'Top abuelos a distancia',
+    shortPitch: 'Toda la familia puede enviar fotos de los nietos desde el celular directo al marco en el living de los abuelos.',
+    watchOut: 'Los modelos compatibles con la app Frameo son los más fáciles de configurar para toda la familia.',
+    occasions: ['navidad', 'dia-de-la-madre', 'dia-del-padre', 'cumpleanos'],
+    audiences: ['abuelos', 'mama', 'papa'],
+    minPrice: 44990,
+    maxPrice: 149990,
+  },
+
+  // === PAREJA / ANIVERSARIO ===
+  {
+    keyword: 'proyector portatil mini cine casa',
+    searchQuery: 'proyector portatil mini hd wifi hy300',
+    videoQuery: 'proyector portatil mini magcubic hy300 unboxing review espanol',
+    trendBadge: 'Viral cine en casa',
+    trendScore: 94,
+    soldLabel: 'Hit pareja y pieza',
+    shortPitch: 'Convierte cualquier pared o techo en cine de 100 pulgadas para ver películas o partidos desde la cama.',
+    watchOut: 'Se ve espectacular con la pieza a oscuras; revisa que traiga Android/WiFi integrado o puerto HDMI.',
+    occasions: ['aniversario-pareja', 'navidad', 'cumpleanos', 'regalo-sorpresa'],
+    audiences: ['pareja', 'adolescentes', 'hombres', 'mujeres'],
+    minPrice: 39990,
+    maxPrice: 149990,
+    exclude: ['telon', 'tripode solo', 'funda', 'control remoto'],
+  },
+  {
+    keyword: 'set tabla quesos bambu cuchillos',
+    searchQuery: 'tabla de quesos bambu set cuchillos picoteo',
+    videoQuery: 'tabla de quesos bambu con cuchillos unboxing review',
+    trendBadge: 'Top picoteo',
+    trendScore: 87,
+    soldLabel: 'Aniversario y casa nueva',
+    shortPitch: 'Tabla de bambú con cajón oculto de cuchillos para quesos y picoteos; se luce en cualquier junta o cena en pareja.',
+    watchOut: 'Lávala siempre a mano (no en lavavajillas) para que el bambú dure impecable años.',
+    occasions: ['aniversario-pareja', 'cumpleanos', 'navidad', 'dia-de-la-madre'],
+    audiences: ['pareja', 'hogar-mascotas', 'mama', 'mujeres'],
+    minPrice: 14990,
+    maxPrice: 49990,
+  },
+  {
+    keyword: 'set cocteleria barman acero',
+    searchQuery: 'set cocteleria coctelera acero inoxidable barman',
+    videoQuery: 'kit cocteleria barman acero inoxidable unboxing review',
+    trendBadge: 'Noches en casa',
+    trendScore: 86,
+    soldLabel: 'Original para pareja',
+    shortPitch: 'Coctelera, dosificador, colador y cuchara mezcladora de acero con base organizadora para preparar pisco sour y cócteles.',
+    watchOut: 'Confirma capacidad de la coctelera (750 ml rinde 2-3 tragos a la vez).',
+    occasions: ['aniversario-pareja', 'cumpleanos', 'navidad', 'dia-del-padre'],
+    audiences: ['pareja', 'hombres', 'mujeres', 'papa', 'hogar-mascotas'],
+    minPrice: 14990,
+    maxPrice: 49990,
+  },
+  {
+    keyword: 'juego de cartas pareja preguntas',
+    searchQuery: 'juego de cartas para parejas preguntas',
+    videoQuery: 'juego de cartas para parejas unboxing review',
+    trendBadge: 'Romántico bajo $15k',
+    trendScore: 85,
+    soldLabel: 'Citas distintas en casa',
+    shortPitch: 'Baraja con preguntas y dinámicas para reír, conversar profundo y salir de la rutina en una cita en casa.',
+    watchOut: 'Revisa el tono del mazo (conversación, romántico o picante) para que calce con la pareja.',
+    occasions: ['aniversario-pareja', 'regalo-sorpresa', 'cumpleanos'],
+    audiences: ['pareja'],
+    minPrice: 7990,
+    maxPrice: 24990,
+  },
+
+  // === HOGAR Y MASCOTAS ===
+  {
+    keyword: 'freidora de aire air fryer',
+    searchQuery: 'freidora de aire air fryer digital 5 litros',
+    videoQuery: 'freidora de aire air fryer cual comprar review espanol',
+    trendBadge: 'Top cocina Chile',
+    trendScore: 95,
+    soldLabel: 'El electrodoméstico #1',
+    shortPitch: 'Cocina crocante casi sin aceite y en la mitad del tiempo del horno; un regalo que cambia la rutina diaria en casa.',
+    watchOut: 'Para 1-2 personas sirve 4L; para familia de 3+ elige 5.5L o más para no cocinar por tandas.',
+    occasions: ['navidad', 'dia-de-la-madre', 'cumpleanos', 'dia-del-padre'],
+    audiences: ['hogar-mascotas', 'mama', 'papa', 'pareja', 'mujeres'],
+    minPrice: 39990,
+    maxPrice: 149990,
+    exclude: ['papel', 'molde', 'silicona', 'rejilla', 'accesorio'],
+  },
+  {
+    keyword: 'camara seguridad wifi interior mascotas',
+    searchQuery: 'camara seguridad wifi 360 interior tapo xiaomi',
+    videoQuery: 'tp link tapo c200 camara seguridad wifi mascotas review espanol',
+    trendBadge: 'Top hogar tech',
+    trendScore: 90,
+    soldLabel: 'Mira a tus mascotas',
+    shortPitch: 'Cámara 360° con visión nocturna y audio bidireccional para ver tu casa o hablarle a tu perro/gato desde el celular.',
+    watchOut: 'Para grabar historial local necesitas agregar una tarjeta microSD (o usar nube opcional).',
+    occasions: ['navidad', 'cumpleanos', 'dia-del-padre'],
+    audiences: ['hogar-mascotas', 'hombres', 'mujeres', 'papa'],
+    minPrice: 19990,
+    maxPrice: 59990,
+    exclude: ['soporte', 'memoria', 'microsd'],
+  },
+  {
+    keyword: 'cama peluche calmante perro gato',
+    searchQuery: 'cama donut peluche perro gato suave lavable',
+    videoQuery: 'cama antiestres donut peluche perro gato review',
+    trendBadge: 'Top mascotas',
+    trendScore: 86,
+    soldLabel: 'Súper suave y lavable',
+    shortPitch: 'Cama mullida con borde elevado que abraza a perros y gatos para descansar calientitos todo el invierno.',
+    watchOut: 'Mide a tu mascota acostada antes de elegir diámetro (50-60 cm gatos/razas chicas; 80+ cm medianos).',
+    occasions: ['navidad', 'cumpleanos', 'regalo-sorpresa'],
+    audiences: ['hogar-mascotas'],
+    minPrice: 9990,
+    maxPrice: 39990,
+  },
+  {
+    keyword: 'rascador torre gatos',
+    searchQuery: 'rascador torre arbol gatos con cama',
+    videoQuery: 'rascador torre arbol para gatos armado review',
+    trendBadge: 'Salva sillones',
+    trendScore: 85,
+    soldLabel: 'Favorito dueños de gatos',
+    shortPitch: 'Torre con postes de sisal y mirador elevado para que los gatos afilen uñas, trepen y duerman felices.',
+    watchOut: 'Revisa la altura total y el peso de la base si tienes un gato adulto grande para asegurar estabilidad.',
+    occasions: ['navidad', 'cumpleanos', 'regalo-sorpresa'],
+    audiences: ['hogar-mascotas'],
+    minPrice: 19990,
+    maxPrice: 89990,
+  },
 ];
 
 async function fetchWithTimeout(url: string, timeoutMs = 12000): Promise<Response> {
@@ -527,23 +1420,91 @@ function scoreFalabellaCandidate(product: FalabellaProduct, target: TrendScrapeT
   return score;
 }
 
-export async function searchChileProductData(
+const NON_GIFT_TREND_PATTERNS = [
+  /\b(neum[aá]tic[oa]s?|llantas?|bater[ií]a\s*auto|aceite\s*motor|filtro\s*aceite|repuestos?|frenos?|amortiguador(?:es)?|parabrisas)\b/i,
+  /\b(cemento|ladrillos?|plancha\s*zinc|yeso|pintura\s*l[aá]tex|silicona\s*selladora|tuber[ií]as?|ca[ñn]er[ií]as?|pvc)\b/i,
+  /\b(arriendo|departamento|parcela|casa\s*en\s*venta|auto\s*usado|camioneta|moto\s*usada)\b/i,
+  /\b(pa[ñn]ales\s*adulto|medicamentos?|remedios?|insulina|sonda|silla\s*de\s*ruedas)\b/i,
+  /\b(gas\s*licuado|le[ñn]a|pellet|carb[oó]n\s*20\s*kg|alimento\s*perro\s*20|arena\s*sanitaria\s*20)\b/i,
+  /\b(t[oó]ner|cartucho\s*tinta|resma\s*papel|boleta|factura|pos\s*transbank)\b/i,
+];
+
+export function isGiftableTrendKeyword(keyword: string): boolean {
+  const clean = keyword.trim();
+  if (clean.length < 3 || clean.length > 65) return false;
+  if (/^\d+$/.test(clean)) return false;
+  return !NON_GIFT_TREND_PATTERNS.some((re) => re.test(clean));
+}
+
+function titleFingerprint(product: FalabellaProduct): string {
+  return `${product.brand || ''} ${product.title}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3)
+    .slice(0, 5)
+    .join('-');
+}
+
+export async function searchChileProductDataList(
   query: string,
-  target: TrendScrapeTarget = { keyword: query }
-): Promise<FalabellaProduct | null> {
+  target: TrendScrapeTarget = { keyword: query },
+  maxVariants = 1
+): Promise<FalabellaProduct[]> {
+  const limit = Math.max(1, Math.min(4, maxVariants));
   const url = `https://www.falabella.com/falabella-cl/search?Ntt=${encodeURIComponent(query)}`;
   const res = await fetchWithTimeout(url, 12000);
-  if (!res.ok) return null;
+  if (!res.ok) return [];
   const html = await res.text();
   const candidates = parseFalabellaSearchHtml(html);
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) return [];
 
   const ranked = candidates
     .map((p) => ({ p, score: scoreFalabellaCandidate(p, target) }))
     .filter((entry) => entry.score > 10)
     .sort((a, b) => b.score - a.score);
 
-  return ranked[0]?.p || (target.mustInclude?.length ? null : candidates[0]) || null;
+  if (ranked.length === 0) {
+    return target.mustInclude?.length ? [] : candidates.slice(0, 1);
+  }
+
+  const picked: FalabellaProduct[] = [];
+  const seenFingerprints = new Set<string>();
+  const seenIds = new Set<string>();
+
+  for (const { p } of ranked) {
+    if (seenIds.has(p.id)) continue;
+    const fp = titleFingerprint(p);
+    if (seenFingerprints.has(fp)) continue;
+    // Skip near-duplicate titles (e.g. same model/SKU number or >60% shared tokens with an already-picked item)
+    const pTokens = new Set(normalizeTokens(p.title));
+    const isNearDuplicate = picked.some((prev) => {
+      const prevTokens = normalizeTokens(prev.title);
+      if (prevTokens.length === 0) return false;
+      let shared = 0;
+      for (const tok of prevTokens) {
+        if (pTokens.has(tok)) shared++;
+      }
+      return shared / Math.min(prevTokens.length, pTokens.size || 1) >= 0.6;
+    });
+    if (isNearDuplicate) continue;
+    seenIds.add(p.id);
+    seenFingerprints.add(fp);
+    picked.push(p);
+    if (picked.length >= limit) break;
+  }
+
+  return picked;
+}
+
+export async function searchChileProductData(
+  query: string,
+  target: TrendScrapeTarget = { keyword: query }
+): Promise<FalabellaProduct | null> {
+  const list = await searchChileProductDataList(query, target, 1);
+  return list[0] ?? null;
 }
 
 async function verifyYouTubeEmbeddable(videoId: string): Promise<boolean> {
@@ -624,15 +1585,16 @@ export async function searchYouTubeProductVideo(
   return null;
 }
 
-function stableTrendItemId(keyword: string): string {
+export function stableTrendItemId(keyword: string, variantIndex = 0): string {
   const clean = keyword
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '')
-    .slice(0, 22)
+    .slice(0, variantIndex > 0 ? 19 : 22)
     .toUpperCase();
-  return `TREND${clean || 'ITEM'}`;
+  const suffix = variantIndex > 0 ? `V${variantIndex + 1}` : '';
+  return `TREND${clean || 'ITEM'}${suffix}`;
 }
 
 function buildMlListadoUrl(keyword: string): string {
@@ -645,18 +1607,12 @@ function buildMlListadoUrl(keyword: string): string {
   return `https://listado.mercadolibre.cl/${slug}`;
 }
 
-export async function scrapeKeywordToProduct(target: TrendScrapeTarget): Promise<ScrapedDealItem | null> {
-  const query = target.searchQuery || target.keyword;
-  const videoQuery = target.videoQuery || target.keyword;
-
-  const [retailRes, videoRes] = await Promise.allSettled([
-    searchChileProductData(query, target),
-    searchYouTubeProductVideo(videoQuery, target.keyword),
-  ]);
-
-  const retail = retailRes.status === 'fulfilled' ? retailRes.value : null;
-  const video = videoRes.status === 'fulfilled' ? videoRes.value : null;
-
+function buildItemFromRetailCandidate(
+  target: TrendScrapeTarget,
+  retail: FalabellaProduct | null,
+  video: Awaited<ReturnType<typeof searchYouTubeProductVideo>>,
+  variantIndex: number
+): ScrapedDealItem | null {
   const fallbackImages = (target.mlTrendImages || []).filter((u) => u.startsWith('http'));
   const galleryImages = retail && retail.images.length > 0 ? retail.images.slice(0, 6) : fallbackImages.slice(0, 6);
 
@@ -682,10 +1638,12 @@ export async function scrapeKeywordToProduct(target: TrendScrapeTarget): Promise
   const occasions = target.occasions?.length ? target.occasions : classified.occasions;
   const audiences = target.audiences?.length ? target.audiences : classified.audiences;
 
+  const variantSearchQuery = variantIndex > 0 && retail?.title ? retail.title.slice(0, 60) : target.keyword;
+
   return {
-    mlItemId: stableTrendItemId(target.keyword),
+    mlItemId: stableTrendItemId(target.keyword, variantIndex),
     title: title.slice(0, 180),
-    publicMlUrl: target.mlSearchUrl || buildMlListadoUrl(target.keyword),
+    publicMlUrl: variantIndex === 0 && target.mlSearchUrl ? target.mlSearchUrl : buildMlListadoUrl(variantSearchQuery),
     imageUrl: galleryImages[0],
     galleryImages,
     videoUrl: video?.videoUrl,
@@ -694,7 +1652,7 @@ export async function scrapeKeywordToProduct(target: TrendScrapeTarget): Promise
     videoDuration: video?.videoDuration,
     videoType: video?.videoType,
     trendBadge: target.trendBadge || 'Tendencia Chile',
-    trendScore: target.trendScore ?? 80,
+    trendScore: Math.max(50, (target.trendScore ?? 80) - variantIndex * 3),
     soldLabel: target.soldLabel,
     shortPitch:
       target.shortPitch ||
@@ -716,12 +1674,57 @@ export async function scrapeKeywordToProduct(target: TrendScrapeTarget): Promise
   };
 }
 
+export async function scrapeKeywordToProducts(
+  target: TrendScrapeTarget,
+  maxVariants = 1
+): Promise<ScrapedDealItem[]> {
+  const query = target.searchQuery || target.keyword;
+  const videoQuery = target.videoQuery || target.keyword;
+
+  const [retailRes, videoRes] = await Promise.allSettled([
+    searchChileProductDataList(query, target, maxVariants),
+    searchYouTubeProductVideo(videoQuery, target.keyword),
+  ]);
+
+  const retails = retailRes.status === 'fulfilled' ? retailRes.value : [];
+  const video = videoRes.status === 'fulfilled' ? videoRes.value : null;
+
+  if (retails.length === 0) {
+    const fallbackItem = buildItemFromRetailCandidate(target, null, video, 0);
+    return fallbackItem ? [fallbackItem] : [];
+  }
+
+  const items: ScrapedDealItem[] = [];
+  retails.forEach((retail, idx) => {
+    const built = buildItemFromRetailCandidate(target, retail, video, idx);
+    if (built) items.push(built);
+  });
+  return items;
+}
+
+export async function scrapeKeywordToProduct(target: TrendScrapeTarget): Promise<ScrapedDealItem | null> {
+  const list = await scrapeKeywordToProducts(target, 1);
+  return list[0] ?? null;
+}
+
+export interface MergeTrendsOptions {
+  existingMlItemIds?: Set<string>;
+  includeDynamicTrends?: boolean;
+}
+
 /**
- * Merges live `tendencias.mercadolibre.cl` growth/revenue signals into curated gift seeds
- * and returns a prioritized list of scrape targets.
+ * Merges live `tendencias.mercadolibre.cl` growth/revenue signals into curated gift seeds,
+ * optionally adds giftable live trends beyond the curated list, and filters already-scraped items.
  */
-export function mergeLiveTrendsWithSeeds(liveTrends: MlTrendEntry[], limit = 28): TrendScrapeTarget[] {
+export function mergeLiveTrendsWithSeeds(
+  liveTrends: MlTrendEntry[],
+  limit = 60,
+  options: MergeTrendsOptions = {}
+): TrendScrapeTarget[] {
+  const { existingMlItemIds, includeDynamicTrends = true } = options;
   const trendByNorm = new Map<string, MlTrendEntry>();
+  const matchedTrendSlugs = new Set<string>();
+
   for (const t of liveTrends) {
     trendByNorm.set(t.slug, t);
   }
@@ -739,6 +1742,7 @@ export function mergeLiveTrendsWithSeeds(liveTrends: MlTrendEntry[], limit = 28)
       liveTrends.find((t) => t.slug.includes(seedSlug) || seedSlug.includes(t.slug));
 
     if (!match) return seed;
+    matchedTrendSlugs.add(match.slug);
 
     const growthBadge =
       match.bucket === 'growth' && match.score >= 30
@@ -756,7 +1760,34 @@ export function mergeLiveTrendsWithSeeds(liveTrends: MlTrendEntry[], limit = 28)
     };
   });
 
-  return enriched
+  if (includeDynamicTrends) {
+    for (const tr of liveTrends) {
+      if (matchedTrendSlugs.has(tr.slug)) continue;
+      if (!isGiftableTrendKeyword(tr.keyword)) continue;
+      const badge =
+        tr.bucket === 'growth' && tr.score >= 25
+          ? `Tendencia ML +${Math.round(tr.score)}%`
+          : tr.bucket === 'revenue'
+            ? `Top #${tr.rank} ventas ML`
+            : 'Tendencia ML Chile';
+      enriched.push({
+        keyword: tr.keyword,
+        mlSearchUrl: tr.mlSearchUrl,
+        mlTrendImages: tr.images,
+        trendBadge: badge,
+        trendScore: tr.bucket === 'growth' ? Math.min(98, 86 + Math.round(tr.score / 25)) : tr.bucket === 'revenue' ? 91 : 82,
+        soldLabel: tr.bucket === 'revenue' ? `#${tr.rank} en ventas ML Chile` : 'En tendencia ML Chile',
+        minPrice: 4990,
+        maxPrice: 750000,
+      });
+    }
+  }
+
+  const filtered = existingMlItemIds
+    ? enriched.filter((t) => !existingMlItemIds.has(stableTrendItemId(t.keyword, 0)))
+    : enriched;
+
+  return filtered
     .sort((a, b) => (b.trendScore ?? 0) - (a.trendScore ?? 0))
     .slice(0, limit);
 }

@@ -5,6 +5,7 @@ export interface ScrapedDealItem {
   mlItemId: string;
   title: string;
   publicMlUrl: string;
+  affiliateUrl?: string;
   imageUrl?: string;
   galleryImages?: string[];
   videoUrl?: string;

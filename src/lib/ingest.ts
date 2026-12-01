@@ -9,6 +9,7 @@ import {
 } from '../../packages/scraper/src/parser';
 import { getDb, syncProductTaxonomy } from '../db/queries';
 import { products, scrapeRuns } from '../db/schema';
+import { isVerifiedAffiliateUrl } from './affiliate';
 import { mirrorProductMediaToR2 } from './media-mirror';
 import { randomId, slugify } from './slug';
 import type { Env } from '../types';
@@ -17,6 +18,7 @@ export const ScrapedItemSchema = z.object({
   mlItemId: z.string().min(5).max(40).optional(),
   title: z.string().min(3).max(220),
   publicMlUrl: z.string().url(),
+  affiliateUrl: z.string().url().optional().or(z.literal('')),
   imageUrl: z.string().optional().or(z.literal('')),
   galleryImages: z.array(z.string().min(1)).max(10).optional(),
   videoUrl: z.string().url().optional().or(z.literal('')),
@@ -149,6 +151,9 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       mirroredImages += mirrored.galleryImages.filter((u) => u.startsWith('/img/r2/')).length;
     }
 
+    const incomingAffiliateUrl =
+      raw.affiliateUrl && isVerifiedAffiliateUrl(raw.affiliateUrl) ? raw.affiliateUrl.trim() : null;
+
     const existingRows = await db.select().from(products).where(eq(products.mlItemId, mlItemId)).limit(1);
     const existing = existingRows[0];
 
@@ -160,8 +165,9 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       } catch {}
 
       const finalGallery = resolvedGallery.length > 0 ? resolvedGallery : existingGallery;
+      const nextAffiliateUrl = incomingAffiliateUrl || existing.affiliateUrl;
       const nextStatus =
-        payload.autoPublish
+        payload.autoPublish || incomingAffiliateUrl
           ? 'published'
           : existing.affiliateUrl && existing.status === 'expired'
             ? 'published'
@@ -174,6 +180,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
           shortPitch: raw.shortPitch?.trim() || existing.shortPitch,
           watchOut: raw.watchOut?.trim() || existing.watchOut,
           publicMlUrl: raw.publicMlUrl || existing.publicMlUrl,
+          affiliateUrl: nextAffiliateUrl,
           priceClp: raw.priceClp,
           originalPriceClp: originalPrice,
           discountPct,
@@ -225,7 +232,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       shortPitch,
       watchOut: raw.watchOut?.trim() || null,
       publicMlUrl: raw.publicMlUrl,
-      affiliateUrl: null,
+      affiliateUrl: incomingAffiliateUrl,
       imageUrl: resolvedImageUrl || `/img/card/oferta?label=${encodeURIComponent(raw.title.slice(0, 24))}&accent=e11d48`,
       r2ImageKey: resolvedR2Key,
       galleryJson: JSON.stringify(resolvedGallery),
@@ -251,7 +258,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       isDeal: isDeal ? 1 : 0,
       isFeatured: raw.isFeatured || (raw.trendScore ?? 0) >= 92 ? 1 : 0,
       dealExpiresAt: isDeal ? dealExpiresIso : null,
-      status: payload.autoPublish ? 'published' : 'pending_link',
+      status: payload.autoPublish || incomingAffiliateUrl ? 'published' : 'pending_link',
       source: payload.source,
       lastCheckedAt: nowIso,
       createdAt: nowIso,

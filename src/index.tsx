@@ -40,6 +40,11 @@ app.notFound(async (c) => {
     tiktokUrl: 'https://www.tiktok.com',
     instagramUrl: 'https://www.instagram.com',
     affiliateDisclosure: 'Algunos enlaces son de afiliado de Mercado Libre Chile.',
+    affiliateMattWord: '',
+    affiliateMattTool: '',
+    affiliateTag: 'regalojusto',
+    affiliateAutoFallback: false,
+    affiliateProfileUrl: '',
     scraperTargets: [],
   }));
 

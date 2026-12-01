@@ -13,6 +13,19 @@ import {
   parseYouTubeSearchHtml,
 } from '../src/parser';
 import { buildBookmarkletCode } from '../src/bookmarklet';
+import {
+  CURATED_CHILE_TREND_SEEDS,
+  isGiftableTrendKeyword,
+  mergeLiveTrendsWithSeeds,
+  stableTrendItemId,
+} from '../src/trends';
+import {
+  applyAffiliateFallback,
+  classifyAffiliateUrl,
+  isEligibleProductUrlForLinkbuilder,
+  isVerifiedAffiliateUrl,
+  resolveOutboundProductUrl,
+} from '../../../src/lib/affiliate';
 
 describe('Mercado Libre Chile Scraper Parser', () => {
   it('detects Mercado Libre suspicious-traffic-frontend block wall', () => {
@@ -251,5 +264,89 @@ describe('Mercado Libre Chile Scraper Parser', () => {
     expect(yt).toHaveLength(1);
     expect(yt[0].videoId).toBe('abc123XYZ99');
     expect(yt[0].durationSeconds).toBe(255);
+  });
+
+  it('scales catalog discovery with 70+ gift seeds, live ML trend expansion and existing-ID deduplication', () => {
+    expect(CURATED_CHILE_TREND_SEEDS.length).toBeGreaterThanOrEqual(70);
+    expect(isGiftableTrendKeyword('peluche labubu')).toBe(true);
+    expect(isGiftableTrendKeyword('perfume arabe lataffa')).toBe(true);
+    expect(isGiftableTrendKeyword('neumaticos aro 16')).toBe(false);
+    expect(isGiftableTrendKeyword('cemento melon 25 kg')).toBe(false);
+
+    expect(stableTrendItemId('peluche capibara', 0)).toBe('TRENDPELUCHECAPIBARA');
+    expect(stableTrendItemId('peluche capibara', 1)).toBe('TRENDPELUCHECAPIBARAV2');
+
+    const liveTrends = [
+      {
+        keyword: 'labubu original',
+        slug: 'labubu-original',
+        bucket: 'growth' as const,
+        rank: 1,
+        score: 240,
+        mlSearchUrl: 'https://listado.mercadolibre.cl/labubu-original',
+        images: ['https://http2.mlstatic.com/D_111-O.webp'],
+      },
+      {
+        keyword: 'neumaticos aro 15',
+        slug: 'neumaticos-aro-15',
+        bucket: 'growth' as const,
+        rank: 2,
+        score: 180,
+        mlSearchUrl: 'https://listado.mercadolibre.cl/neumaticos-aro-15',
+        images: [],
+      },
+    ];
+
+    const merged = mergeLiveTrendsWithSeeds(liveTrends, 100);
+    expect(merged.some((t) => t.keyword === 'labubu original')).toBe(true);
+    expect(merged.some((t) => t.keyword === 'neumaticos aro 15')).toBe(false);
+
+    const existing = new Set([stableTrendItemId('labubu original', 0), stableTrendItemId('peluche capibara', 0)]);
+    const freshOnly = mergeLiveTrendsWithSeeds(liveTrends, 100, { existingMlItemIds: existing });
+    expect(freshOnly.some((t) => t.keyword === 'labubu original')).toBe(false);
+    expect(freshOnly.some((t) => t.keyword === 'peluche capibara')).toBe(false);
+  });
+
+  it('classifies Mercado Libre affiliate URLs, checks Linkbuilder eligibility and resolves outbound fallback safely', () => {
+    expect(classifyAffiliateUrl('https://mercadolibre.cl/sec/2XyZ123')).toBe('short_official');
+    expect(classifyAffiliateUrl('https://meli.la/1AbCdEf')).toBe('short_official');
+    expect(classifyAffiliateUrl('https://www.mercadolibre.cl/social/diego.regalos')).toBe('social_list');
+    expect(
+      classifyAffiliateUrl('https://www.mercadolibre.cl/p/MLC12345678?matt_word=diego&matt_tool=998877')
+    ).toBe('tagged_params');
+    expect(classifyAffiliateUrl('https://listado.mercadolibre.cl/peluche-capibara')).toBe('normal');
+    expect(classifyAffiliateUrl('https://www.mercadolibre.cl/p/MLC12345678')).toBe('normal');
+    expect(classifyAffiliateUrl('https://bit.ly/prohibido')).toBe('invalid');
+
+    expect(isVerifiedAffiliateUrl('https://meli.la/1AbCdEf')).toBe(true);
+    expect(isVerifiedAffiliateUrl('https://listado.mercadolibre.cl/peluche-capibara')).toBe(false);
+
+    expect(isEligibleProductUrlForLinkbuilder('https://www.mercadolibre.cl/p/MLC19738742')).toBe(true);
+    expect(isEligibleProductUrlForLinkbuilder('https://articulo.mercadolibre.cl/MLC-2410000123-juguete-_JM')).toBe(true);
+    expect(isEligibleProductUrlForLinkbuilder('https://listado.mercadolibre.cl/peluche-capibara')).toBe(false);
+
+    const fallback = applyAffiliateFallback('https://www.mercadolibre.cl/p/MLC19738742', {
+      mattWord: 'diego_cl',
+      mattTool: '887766',
+    });
+    expect(fallback).toContain('matt_word=diego_cl');
+    expect(fallback).toContain('matt_tool=887766');
+    expect(fallback).toContain('forceInApp=true');
+
+    // Verified /sec/ affiliate link ALWAYS takes precedence over fallback
+    expect(
+      resolveOutboundProductUrl(
+        {
+          publicMlUrl: 'https://www.mercadolibre.cl/p/MLC19738742',
+          affiliateUrl: 'https://mercadolibre.cl/sec/MyOfficialLink',
+        },
+        { affiliateAutoFallback: true, affiliateMattWord: 'diego_cl', affiliateMattTool: '887766' }
+      )
+    ).toBe('https://mercadolibre.cl/sec/MyOfficialLink');
+
+    // Bookmarklet supports Linkbuilder extraction mode too
+    const bm = buildBookmarkletCode('https://regalojusto.cl', 'tok_123');
+    expect(bm).toContain('/afiliados');
+    expect(bm).toContain('meli');
   });
 });
