@@ -33,19 +33,25 @@ function extFromContentType(ct: string): string {
   return 'jpg';
 }
 
+function isJunkImageUrl(url: string): boolean {
+  return /\.svg(?:\?|$)|frontend-assets|picture-play|vectorial|catalog-technical-specs|sprite|logo|placeholder|avatar|badge/i.test(
+    url
+  );
+}
+
 function buildMlHdCandidates(rawUrl: string): string[] {
   const clean = rawUrl.trim().replace(/^http:\/\//i, 'https://');
   if (!clean.includes('mlstatic.com')) return [clean];
 
-  const upgradedO = clean
-    .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
-    .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)\.(jpg|jpeg|webp)$/i, '-O.$2');
   const upgradedF = clean
     .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
-    .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W|O)\.(jpg|jpeg|webp)$/i, '-F.$2');
-  const no2xO = upgradedO.replace(/\/D_NQ_NP_2X_/i, '/D_NQ_NP_');
+    .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W|O)(-[^/.]+)?\.(jpg|jpeg|webp)$/i, '-F$2.$3');
+  const upgradedO = clean
+    .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
+    .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W|F)(-[^/.]+)?\.(jpg|jpeg|webp)$/i, '-O.$3');
+  const no2xF = upgradedF.replace(/\/D_NQ_NP_2X_/i, '/D_NQ_NP_');
 
-  return [...new Set([upgradedO, upgradedF, no2xO, clean])];
+  return [...new Set([upgradedF, upgradedO, no2xF, clean])];
 }
 
 export interface MirroredImageResult {
@@ -93,7 +99,7 @@ export async function mirrorImageToR2(
 ): Promise<MirroredImageResult> {
   if (!externalUrl) return { publicUrl: '', r2Key: null, byteLength: 0 };
   const trimmed = externalUrl.trim();
-  if (!trimmed) return { publicUrl: '', r2Key: null, byteLength: 0 };
+  if (!trimmed || isJunkImageUrl(trimmed)) return { publicUrl: '', r2Key: null, byteLength: 0 };
 
   // Already local (/img/r2/... or /img/card/...)
   if (trimmed.startsWith('/')) {
