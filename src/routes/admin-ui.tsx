@@ -490,6 +490,7 @@ adminUiRoutes.get('/afiliados', async (c) => {
 
   const resolveCmd = `pnpm scrape:resolve --site=${config.siteUrl} --headful`;
   const syncCmd = `pnpm affiliate:sync --site=${config.siteUrl}`;
+  const ingestToken = c.env.INGEST_TOKEN || 'local-dev-ingest-token-regalos-cl-2026';
 
   return c.html(
     <AdminShell
@@ -535,6 +536,33 @@ adminUiRoutes.get('/afiliados', async (c) => {
         <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <div class="text-[11px] font-bold uppercase text-amber-800">URLs listado. (requieren ficha ML)</div>
           <div class="mt-1 font-display text-2xl font-extrabold text-amber-700">{listado}</div>
+        </div>
+      </div>
+
+      {/* Extensión Brave 1-Clic (usa tu sesión abierta + botón Compartir de la Barra de Afiliados) */}
+      <div class="mt-5 rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-sky-50 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="inline-block rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+              Recomendado · Sesión abierta en Brave
+            </span>
+            <h2 class="mt-1 font-display text-base font-extrabold text-zinc-950">
+              Extensión Brave 1-Clic (<code class="font-mono text-xs">packages/extension/</code>)
+            </h2>
+            <p class="mt-0.5 text-xs text-zinc-700">
+              Usa tu sesión ya abierta en Brave sin re-loguear: recorre listados o las 12 categorías de Mercado Libre Chile, pulsa <strong>Compartir</strong> en la Barra de Afiliados, lee tu <strong>COMISIÓN %</strong> real y tu link <code class="font-mono">https://meli.la/...</code>, y publica directo aquí (o convierte los productos sin referido existentes).
+            </p>
+            <p class="mt-1 text-[11px] text-zinc-600">
+              Instalación en 10 s: abre <code class="font-mono">brave://extensions</code> → activa <strong>Modo de desarrollador</strong> → <strong>Cargar descomprimida</strong> → selecciona la carpeta <code class="font-mono">packages/extension</code> del repo y pega tu <code class="font-mono">INGEST_TOKEN</code>.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-copy-text={ingestToken}
+            class="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+          >
+            Copiar INGEST_TOKEN para Brave
+          </button>
         </div>
       </div>
 

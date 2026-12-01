@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8" />
+  <title>RegaloJusto · Afiliados ML</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      width: 390px;
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #111215;
+      color: #f4f4f5;
+      font-size: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge {
+      background: #e11d48;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .sub {
+      margin: 4px 0 10px;
+      color: #a1a1aa;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .card {
+      background: #1b1d22;
+      border: 1px solid #2b2e36;
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #fbbf24;
+      margin-bottom: 7px;
+    }
+    label {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #d4d4d8;
+      margin-top: 6px;
+    }
+    input[type="text"], input[type="password"], input[type="number"] {
+      width: 100%;
+      margin-top: 3px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #353945;
+      background: #0f1013;
+      color: #fff;
+      font-size: 11.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .row3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 7px;
+      font-size: 11px;
+      color: #d4d4d8;
+    }
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.92; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #e11d48; color: #fff; }
+    .btn-sky { background: #0284c7; color: #fff; }
+    .btn-amber { background: #f59e0b; color: #111; }
+    .btn-emerald { background: #059669; color: #fff; }
+    .btn-ghost { background: #272a32; color: #e4e4e7; border: 1px solid #3a3e49; }
+    .btn-danger { background: #b91c1c; color: #fff; }
+    .stack { display: flex; flex-direction: column; gap: 6px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .stat {
+      background: #111215;
+      border: 1px solid #2b2e36;
+      border-radius: 8px;
+      padding: 6px;
+      text-align: center;
+    }
+    .stat b { display: block; font-size: 14px; color: #fff; }
+    .stat span { font-size: 9.5px; color: #a1a1aa; text-transform: uppercase; }
+    .stat.ok b { color: #34d399; }
+    .stat.warn b { color: #fbbf24; }
+    .stat.err b { color: #f87171; }
+    .status-line {
+      font-size: 11px;
+      color: #e4e4e7;
+      margin-bottom: 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .logs {
+      max-height: 145px;
+      overflow-y: auto;
+      background: #0b0c0e;
+      border: 1px solid #262932;
+      border-radius: 8px;
+      padding: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      line-height: 1.45;
+    }
+    .log-ok { color: #34d399; }
+    .log-warn { color: #fbbf24; }
+    .log-error { color: #f87171; }
+    .log-info { color: #d4d4d8; }
+    .sniff {
+      background: #0d1f19;
+      border: 1px solid #166534;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      color: #86efac;
+      word-break: break-all;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>RegaloJusto · ML Afiliados</span>
+    <span class="badge">Brave Live</span>
+  </h1>
+  <p class="sub">
+    Usa tu sesión abierta en Brave, pulsa <b>Compartir</b> en la Barra de Afiliados, extrae <code>meli.la</code> y publica directo en tu web.
+  </p>
+
+  <div class="card">
+    <div class="card-title">1. Acciones rápidas</div>
+    <div class="stack">
+      <button id="btn-single" class="btn-emerald">Capturar ESTE producto (+ Compartir → meli.la)</button>
+      <button id="btn-listing" class="btn-primary">Scrapear masivo esta página de ML (ofertas / listado)</button>
+      <button id="btn-categories" class="btn-sky">Auto-scrapear 12 categorías de regalos ML Chile</button>
+      <button id="btn-convert" class="btn-amber">Convertir productos sin referido de mi web</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">2. Progreso en vivo</div>
+    <div id="status-line" class="status-line">Listo. Abre mercadolibre.cl en Brave.</div>
+    <div class="stats">
+      <div class="stat"><b id="st-proc">0/0</b><span>Proc.</span></div>
+      <div class="stat ok"><b id="st-saved">0</b><span>Guardados</span></div>
+      <div class="stat warn"><b id="st-skip">0</b><span>Omitidos</span></div>
+      <div class="stat err"><b id="st-fail">0</b><span>Errores</span></div>
+    </div>
+    <div class="row2" style="margin-bottom:8px;">
+      <button id="btn-pause" class="btn-ghost" disabled>Pausar</button>
+      <button id="btn-stop" class="btn-danger" disabled>Detener</button>
+    </div>
+    <div id="logs" class="logs"></div>
+    <div id="sniff-box" class="sniff" style="display:none;"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">3. Conexión RegaloJusto</div>
+    <label>URL de tu sitio
+      <input id="inp-site" type="text" placeholder="https://regalos-cl.ddiegosebastianbb.workers.dev" />
+    </label>
+    <label>INGEST_TOKEN
+      <input id="inp-token" type="password" placeholder="Pega tu INGEST_TOKEN" />
+    </label>
+    <div class="row3">
+      <label>Máx. ítems
+        <input id="inp-max" type="number" min="1" max="200" value="30" />
+      </label>
+      <label>Pausa (ms)
+        <input id="inp-delay" type="number" min="1000" max="8000" step="200" value="1800" />
+      </label>
+      <label>Com. mín %
+        <input id="inp-comm" type="number" min="1" max="20" value="1" />
+      </label>
+    </div>
+    <label class="check">
+      <input id="inp-skip" type="checkbox" checked />
+      Saltar productos que ya existen en RegaloJusto
+    </label>
+    <button id="btn-save-cfg" class="btn-ghost" style="margin-top:8px;">Guardar configuración</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
