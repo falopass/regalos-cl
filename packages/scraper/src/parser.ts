@@ -190,18 +190,19 @@ export function classifyGiftSuggestions(
     occasions.add('bautizo-baby-shower');
     audiences.add('bebes-0-2');
   }
-  if (/(juguete|lego|bloques|magn[eé]tico|mu[ñn]eca|hot wheels|pista|pizarra|peluche|capibara|stitch|labubu|snoopy|scooter|did[aá]ctico|arte|pintar|plastilina|arena m[aá]gica|barbie|play-doh|cocina de juguete|karaoke|c[aá]mara instant[aá]nea infantil|cactus bailar[ií]n)/.test(text)) {
+  if (/(juguete|lego|bloques|magn[eé]tico|mu[ñn]eca|hot wheels|pista|pizarra|peluche|capibara|stitch|labubu|snoopy|scooter|did[aá]ctico|arte|pintar|plastilina|arena m[aá]gica|barbie|play-doh|cocina de juguete|karaoke|c[aá]mara instant[aá]nea infantil|cactus bailar[ií]n|squishy|taba|axolot|ajolote|guerreras?\s*k-?pop|derpy|disfraz|transformer|dinosaurio|slime|mini\s*brands|miniverse|jellykins|fuggler)/.test(text)) {
     occasions.add('dia-del-nino');
     occasions.add('regalo-sorpresa');
     audiences.add('ninos-3-5');
     audiences.add('ninos-6-8');
   }
-  if (/(lego|juego de mesa|dobble|uno|catan|ajedrez|rob[oó]tica|ciencia|minecraft|pokemon|harry potter|varita|mundial 2026|panini|patines|bicicleta|comic|manga|consola|nintendo|switch|retro|r36s|proyector astronauta|teclado musical|piano|scooter|c[aá]mara instant[aá]nea|labubu|capibara)/.test(text)) {
+  if (/(lego|juego de mesa|dobble|uno|catan|ajedrez|rob[oó]tica|ciencia|minecraft|pok[eé]mon|roblox|brainrot|tun\s*tun|tung\s*tung|sahur|tralalero|capuchina|patapim|capuchino\s*asesino|guerreras?\s*k-?pop|light\s*stick|baby\s*three|caja\s*sorpresa|blind\s*box|mr\s*beast|mrbeast|drift|control\s*remoto|squishy|taba|slime|mini\s*brands|harry potter|varita|mundial 2026|panini|patines|bicicleta|comic|manga|consola|nintendo|switch|retro|r36s|proyector astronauta|teclado musical|piano|scooter|c[aá]mara instant[aá]nea|labubu|capibara)/.test(text)) {
     occasions.add('dia-del-nino');
+    occasions.add('regalo-sorpresa');
     audiences.add('ninos-6-8');
     audiences.add('ninos-9-12');
   }
-  if (/(gamer|led|proyector astronauta|aud[ií]fono|auricular|redmi buds|parlante|jbl|mochila|skincare|medicube|smartwatch|teclado|mouse|nintendo|switch|playstation|ps5|consola|kindle|alexa|echo|labubu|capibara|stanley|harry potter|mundial 2026|calendario de adviento)/.test(text)) {
+  if (/(gamer|led|proyector astronauta|aud[ií]fono|auricular|redmi buds|parlante|jbl|mochila|skincare|medicube|smartwatch|teclado|mouse|nintendo|switch|playstation|ps5|consola|kindle|alexa|echo|labubu|capibara|stanley|harry potter|mundial 2026|calendario de adviento|squishy|taba|brainrot|sahur|tralalero|capuchina|roblox|pok[eé]mon|guerreras?\s*k-?pop|light\s*stick|baby\s*three|mr\s*beast|drift|mini\s*brands)/.test(text)) {
     audiences.add('adolescentes');
   }
   if (/(skincare|medicube|col[aá]geno|s[eé]rum|calendario de adviento|spa|perfume|cartera|bolso|maquillaje|joya|collar|pulsera|secador|cepillo secador|plancha de pelo|vaso t[eé]rmico|stanley|quencher|espejo|regalos? mujer|velas|kindle)/.test(text)) {
