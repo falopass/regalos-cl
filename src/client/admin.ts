@@ -361,6 +361,22 @@ function initAdmin() {
     }
   });
 
+  // Reparar fotos borrosas / logos de tienda en el catálogo ya existente
+  const btnFixThumbs = document.getElementById('btn-fix-thumbnails') as HTMLButtonElement | null;
+  btnFixThumbs?.addEventListener('click', async () => {
+    btnFixThumbs.disabled = true;
+    btnFixThumbs.textContent = 'Reparando fotos HD...';
+    try {
+      const res = await apiJson('/api/admin/media/fix-thumbnails', { method: 'POST', body: JSON.stringify({}) });
+      showToast(`¡Listo! ${res.repaired} productos reparados (${res.removedThumbs} miniaturas borrosas eliminadas).`);
+      setTimeout(() => window.location.reload(), 900);
+    } catch (e) {
+      showToast((e as Error).message, true);
+      btnFixThumbs.disabled = false;
+      btnFixThumbs.textContent = 'Reparar fotos borrosas / logos (HD)';
+    }
+  });
+
   // Ejecutar Cron / Mantenimiento ahora
   const btnCron = document.getElementById('btn-run-cron');
   btnCron?.addEventListener('click', async () => {

@@ -57,6 +57,7 @@ async function getSettings() {
     delayMs: Math.min(8000, Math.max(1000, Number(s.delayMs || 1800))),
     minCommission: Math.min(20, Math.max(1, Number(s.minCommission || 1))),
     skipExisting: s.skipExisting !== false,
+    filterSupermarket: s.filterSupermarket !== false,
   };
 }
 
@@ -246,7 +247,10 @@ async function processProductUrlQueue(settings, candidates, modeName) {
 
     try {
       const workerTabId = await ensureWorkerTab(entry.url);
-      const res = await sendToTab(workerTabId, { type: 'SCRAPE_PRODUCT_AND_SHARE' });
+      const res = await sendToTab(workerTabId, {
+        type: 'SCRAPE_PRODUCT_AND_SHARE',
+        filterSupermarket: settings.filterSupermarket,
+      });
 
       if (res?.blocked) {
         jobState.paused = true;

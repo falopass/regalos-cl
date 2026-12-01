@@ -11,6 +11,7 @@ async function loadSettings() {
   el('inp-delay').value = s.delayMs || 1800;
   el('inp-comm').value = s.minCommission || 1;
   el('inp-skip').checked = s.skipExisting !== false;
+  el('inp-no-super').checked = s.filterSupermarket !== false;
 }
 
 async function saveSettings() {
@@ -21,6 +22,7 @@ async function saveSettings() {
     delayMs: Number(el('inp-delay').value || 1800),
     minCommission: Number(el('inp-comm').value || 1),
     skipExisting: el('inp-skip').checked,
+    filterSupermarket: el('inp-no-super').checked,
   };
   await chrome.storage.local.set({ rj_settings: settings });
   return settings;

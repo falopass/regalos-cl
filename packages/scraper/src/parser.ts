@@ -120,8 +120,10 @@ export function extractYouTubeId(input: string | null | undefined): string | nul
 export function upgradeMlImageUrl(url: string): string {
   const clean = decodeHtmlEntities(url).trim().replace(/^http:\/\//i, 'https://');
   if (!clean.includes('mlstatic.com')) return clean;
-  // Upgrade small thumbnails (-I.jpg / -V.webp) to full-resolution (-O.webp / -F.webp)
-  return clean.replace(/-(I|V|S|E|N)\.(jpg|jpeg|webp)$/i, '-O.$2');
+  // Upgrade small thumbnails (D_Q_NP_ / -R.webp / -I.jpg / -V.webp / etc.) to full-resolution (-O)
+  return clean
+    .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
+    .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)\.(jpg|jpeg|webp)$/i, '-O.$2');
 }
 
 export function parseClpNumber(raw: string | number | null | undefined): number {

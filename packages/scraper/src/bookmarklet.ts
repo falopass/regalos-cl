@@ -37,8 +37,12 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
       const txt = (s, root = document) => (q(s, root)?.textContent || '').replace(/\\s+/g, ' ').trim();
       const num = (s) => parseInt(String(s || '').replace(/[^\\d]/g, ''), 10) || 0;
       const upgradeImg = (u) => {
-        if (!u || !u.startsWith('http') || /sprite|logo|placeholder/i.test(u)) return '';
-        return u.replace(/^http:\\/\\//i, 'https://').replace(/-(I|V|S|E|N)\\.(jpg|jpeg|webp)$/i, '-O.$2');
+        if (!u || !u.startsWith('http') || /sprite|logo|placeholder|avatar|icon|badge|brand|official[_-]?store/i.test(u)) return '';
+        let c = u.replace(/^http:\\/\\//i, 'https://');
+        if (c.includes('mlstatic.com')) {
+          c = c.replace(/\\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_').replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)\\.(jpg|jpeg|webp)$/i, '-O.$2');
+        }
+        return c;
       };
 
       const items = [];
@@ -95,16 +99,31 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
         const pushImg = (u) => {
           const up = upgradeImg(u);
           if (!up) return;
-          const key = (up.match(/(D_(?:NQ_NP_(?:2X_)?)?\\d+-[A-Z]{3}\\d+_\\d+)/i) || [])[1] || up;
+          const key = (up.match(/D_(?:N?Q_NP_(?:2X_)?)?(\\d+-[A-Z]{3}\\d+_\\d+)/i) || [])[1] || up;
           if (!seenImgs.has(key) && galleryImages.length < 8) {
             seenImgs.add(key);
             galleryImages.push(up);
           }
         };
-        document.querySelectorAll('.ui-pdp-gallery__figure img, .ui-pdp-thumbnail img, img[data-zoom]').forEach((el) => {
+        document.querySelectorAll('script[type="application/ld+json"]').forEach((sc) => {
+          try {
+            const p = JSON.parse(sc.textContent || '');
+            const nodes = Array.isArray(p) ? p : p['@graph'] || [p];
+            nodes.forEach((n) => {
+              if (n && n['@type'] === 'Product') {
+                if (typeof n.image === 'string') pushImg(n.image);
+                else if (Array.isArray(n.image)) n.image.forEach((img) => { if (typeof img === 'string') pushImg(img); });
+              }
+            });
+          } catch {}
+        });
+        document.querySelectorAll('.ui-pdp-gallery__figure img[data-zoom], .ui-pdp-gallery__figure img').forEach((el) => {
           pushImg(el.getAttribute('data-zoom') || el.getAttribute('data-src') || el.getAttribute('src'));
         });
         pushImg(q('meta[property="og:image"]')?.content || '');
+        document.querySelectorAll('.ui-pdp-thumbnail img').forEach((el) => {
+          pushImg(el.getAttribute('data-zoom') || el.getAttribute('data-src') || el.getAttribute('src'));
+        });
 
         let videoUrl = '';
         let videoThumbUrl = '';

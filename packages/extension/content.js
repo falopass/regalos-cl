@@ -28,11 +28,25 @@
   }
 
   function upgradeImg(u) {
-    if (!u || typeof u !== 'string' || !u.startsWith('http') || /sprite|logo|placeholder|avatar|icon|badge/i.test(u)) {
+    if (
+      !u ||
+      typeof u !== 'string' ||
+      !u.startsWith('http') ||
+      /sprite|logo|placeholder|avatar|icon|badge|brand|official[_-]?store|store[_-]?logo/i.test(u)
+    ) {
       return '';
     }
-    return u.replace(/^http:\/\//i, 'https://').replace(/-(I|V|S|E|N)\.(jpg|jpeg|webp)$/i, '-O.$2');
+    let clean = u.replace(/^http:\/\//i, 'https://');
+    if (clean.includes('mlstatic.com')) {
+      clean = clean
+        .replace(/\/D_Q_NP_(?:2X_)?/i, '/D_NQ_NP_2X_')
+        .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)\.(jpg|jpeg|webp)$/i, '-O.$2');
+    }
+    return clean;
   }
+
+  const NON_GIFT_SUPERMARKET_RE =
+    /\b(papel\s+higi[eé]nico|toalla\s+nova|servilleta|detergente|lavaloza|suavizante|cloro|desinfectante|limpiador\s+piso|pa[ñn]ales|toallitas\s+h[uú]medas|bolsas?\s+basura|shampoo\s+anticaspa|desodorante\s+pack|arroz\s+\d|aceite\s+vegetal|az[uú]car\s+\d|arena\s+sanitaria\s+\d|alimento\s+(?:perro|gato)\s+\d+\s*kg)\b/i;
 
   function extractMlItemId(input) {
     const s = String(input || '');
@@ -252,19 +266,51 @@
     const pushImg = (u) => {
       const up = upgradeImg(u);
       if (!up) return;
-      const key = (up.match(/(D_(?:NQ_NP_(?:2X_)?)?\d+-[A-Z]{3}\d+_\d+)/i) || [])[1] || up;
+      // Normalize dedupe key across D_Q_NP / D_NQ_NP_2X and size suffixes so HD always wins
+      const idPart = (up.match(/D_(?:N?Q_NP_(?:2X_)?)?(\d+-[A-Z]{3}\d+_\d+)/i) || [])[1];
+      const key = idPart || up;
       if (!seenImgs.has(key) && galleryImages.length < 8) {
         seenImgs.add(key);
         galleryImages.push(up);
       }
     };
 
+    // Priority 1: JSON-LD Product.image (always crisp main product photo, never official store brand logo)
+    document.querySelectorAll('script[type="application/ld+json"]').forEach((sc) => {
+      try {
+        const parsed = JSON.parse(sc.textContent || '');
+        const nodes = Array.isArray(parsed) ? parsed : parsed?.['@graph'] || [parsed];
+        for (const node of nodes) {
+          if (node?.['@type'] !== 'Product') continue;
+          if (typeof node.image === 'string') pushImg(node.image);
+          else if (Array.isArray(node.image)) {
+            node.image.forEach((img) => {
+              if (typeof img === 'string') pushImg(img);
+            });
+          }
+        }
+      } catch {
+        // ignore malformed json-ld
+      }
+    });
+
+    // Priority 2: Full-size gallery zoom/figure images (strictly inside .ui-pdp-gallery, NEVER store logos)
     document
-      .querySelectorAll('.ui-pdp-gallery__figure img, .ui-pdp-thumbnail img, img[data-zoom], .ui-pdp-image')
+      .querySelectorAll('.ui-pdp-gallery__figure img[data-zoom], .ui-pdp-gallery__figure img')
       .forEach((el) => {
-        pushImg(el.getAttribute('data-zoom') || el.getAttribute('data-src') || el.getAttribute('src'));
+        if (el.closest('.ui-pdp-seller, .ui-pdp-header, [class*="official-store"]')) return;
+        const src = el.getAttribute('data-zoom') || el.getAttribute('data-src') || el.getAttribute('src');
+        pushImg(src);
       });
+
+    // Priority 3: OpenGraph image
     pushImg(q('meta[property="og:image"]')?.content || '');
+
+    // Priority 4: Gallery thumbnails (upgraded from -R/-Q/D_Q_NP to full-res D_NQ_NP_2X-...-O)
+    document.querySelectorAll('.ui-pdp-thumbnail img').forEach((el) => {
+      const src = el.getAttribute('data-zoom') || el.getAttribute('data-src') || el.getAttribute('src');
+      pushImg(src);
+    });
 
     let videoUrl = '';
     let videoThumbUrl = '';
@@ -320,7 +366,7 @@
     };
   }
 
-  async function scrapeProductAndClickShare() {
+  async function scrapeProductAndClickShare(options = {}) {
     if (isBlockedPage()) {
       return { ok: false, blocked: true, error: 'Mercado Libre mostró pantalla de verificación/login.' };
     }
@@ -339,6 +385,10 @@
     const item = scrapeProductMetadata(barInfo.commissionPct);
     if (!item.mlItemId || !item.title || item.priceClp <= 0) {
       return { ok: false, skipped: true, reason: 'No se pudo leer ficha/precio CLP en esta página.' };
+    }
+
+    if (options.filterSupermarket && NON_GIFT_SUPERMARKET_RE.test(item.title)) {
+      return { ok: false, skipped: true, reason: `Filtrado (supermercado/básico): ${item.title.slice(0, 40)}` };
     }
 
     // Check if an affiliate link is already visible in modal
@@ -406,7 +456,7 @@
     }
 
     if (msg.type === 'SCRAPE_PRODUCT_AND_SHARE') {
-      scrapeProductAndClickShare().then(sendResponse);
+      scrapeProductAndClickShare({ filterSupermarket: Boolean(msg.filterSupermarket) }).then(sendResponse);
       return true;
     }
 
