@@ -66,10 +66,3 @@ npx wrangler secret put SCRAPER_PROXY_URL
 # 4. Publicar
 pnpm deploy
 ```
-
-## Tests y validación
-```bash
-pnpm typecheck
-pnpm test
-pnpm build
-```
