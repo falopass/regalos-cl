@@ -33,7 +33,7 @@ const SPECULATION_RULES = JSON.stringify({
       where: {
         and: [
           { href_matches: '/*' },
-          { not: { href_matches: ['/admin*', '/api/*', '/ir-video*', '/sorpresa*'] } },
+          { not: { href_matches: ['/admin*', '/api/*', '/ir-video*', '/sorpresa*', '/c/*'] } },
         ],
       },
       eagerness: 'moderate',
@@ -347,14 +347,15 @@ function SearchDialog() {
             data-search-input
             enterkeyhint="search"
             autocomplete="off"
-            placeholder="LEGO, termo, skincare, bebé…"
-            aria-label="¿Qué regalo buscas?"
+            placeholder="Busca por regalo, marca o #código de video..."
+            aria-label="Busca por regalo, marca o código de video"
             class="h-16 w-full bg-transparent text-lg font-semibold text-ink placeholder:font-medium placeholder:text-ink-300 focus:outline-none"
           />
           <button type="button" class="kbd !h-7 !px-2" data-close-dialog>
             Esc
           </button>
         </form>
+        <div data-search-code-match hidden class="border-b-2 border-ink/10 bg-sun-50 px-4 py-3 sm:px-5"></div>
         <div class="space-y-5 p-4 sm:p-5">
           <div>
             <p class="eyebrow text-ink-400">Búsquedas populares</p>
@@ -390,7 +391,7 @@ function SearchDialog() {
                 type="text"
                 name="code"
                 inputmode="numeric"
-                placeholder="Código, ej: 01"
+                placeholder="Código, ej: #9185 o 01"
                 class="w-full bg-transparent text-base font-bold text-white placeholder:text-ink-400 focus:outline-none"
               />
             </label>
@@ -621,21 +622,37 @@ function VideoModal() {
         <div class="aspect-video w-full bg-black" data-video-modal-stage></div>
         <div class="flex flex-wrap items-center justify-between gap-3 bg-paper px-4 py-3.5 text-ink sm:px-5">
           <div class="min-w-0">
-            <p class="tnum font-display text-xl font-extrabold leading-none text-ink" data-video-modal-price></p>
+            <div class="flex items-center gap-2">
+              <p class="tnum font-display text-xl font-extrabold leading-none text-ink" data-video-modal-price></p>
+              <span hidden data-video-modal-code class="tnum rounded-full border border-ink/20 bg-ink-50 px-2 py-0.5 font-mono text-[11px] font-extrabold text-ink-600"></span>
+            </div>
             <a href="#" class="mt-1 inline-block text-xs font-bold text-ink-500 underline underline-offset-2 hover:text-coral-600" data-video-modal-detail>
               Ver fotos y detalles completos
             </a>
           </div>
-          <a
-            href="#"
-            target="_blank"
-            rel="sponsored noopener noreferrer"
-            data-video-modal-cta
-            class="cta-ml btn btn-coral btn-sm sm:btn-md"
-          >
-            Ver en Mercado Libre
-            <Icon name="external" class="h-4 w-4" strokeWidth={2.4} />
-          </a>
+          <div class="flex flex-wrap items-center gap-2">
+            <a
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              hidden
+              data-video-modal-wa
+              class="inline-flex items-center gap-1.5 rounded-xl border border-mint-600/30 bg-mint-50 px-3 py-2 text-xs font-bold text-mint-800 transition hover:border-mint-600 hover:bg-mint-100"
+            >
+              <Icon name="whatsapp" class="h-4 w-4 text-mint-600" strokeWidth={2.2} />
+              WhatsApp
+            </a>
+            <a
+              href="#"
+              target="_blank"
+              rel="sponsored noopener noreferrer"
+              data-video-modal-cta
+              class="cta-ml btn btn-coral btn-sm sm:btn-md"
+            >
+              Ver en Mercado Libre
+              <Icon name="external" class="h-4 w-4" strokeWidth={2.4} />
+            </a>
+          </div>
         </div>
       </div>
     </dialog>

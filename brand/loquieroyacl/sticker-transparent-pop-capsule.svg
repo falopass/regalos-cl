@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Lo Quiero YA! CL — Pop Capsule Sticker</title>
+  <desc id="desc">Sticker troquelado transparente de la cápsula Pop Capsule CL con borde blanco crema para marca de agua en video.</desc>
+  <defs>
+    <path id="capsule-shell" d="M343 238h323c116 0 209 92 209 209v87c0 141-115 256-258 256H367c-120 0-218-97-218-217V429c0-107 87-191 194-191Z"/>
+    <clipPath id="shell">
+      <use href="#capsule-shell"/>
+    </clipPath>
+    <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-12)">
+      <circle cx="4" cy="4" r="2.7" fill="#1D4ED8"/>
+      <circle cx="11" cy="11" r="2.7" fill="#1D4ED8"/>
+    </pattern>
+    <filter id="vinyl-lift" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="contactBlur"/>
+      <feColorMatrix in="contactBlur" type="matrix" values="0 0 0 0 0.067  0 0 0 0 0.067  0 0 0 0 0.067  0 0 0 0.24 0" result="contactShadow"/>
+      <feOffset in="SourceAlpha" dx="0" dy="9" result="liftOffset"/>
+      <feGaussianBlur in="liftOffset" stdDeviation="10" result="liftBlur"/>
+      <feColorMatrix in="liftBlur" type="matrix" values="0 0 0 0 0.067  0 0 0 0 0.067  0 0 0 0 0.067  0 0 0 0.30 0" result="liftShadow"/>
+      <feMerge>
+        <feMergeNode in="liftShadow"/>
+        <feMergeNode in="contactShadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Die-cut vinyl cream border with subtle elevation so sticker reads on both dark and light video -->
+  <g filter="url(#vinyl-lift)">
+    <g transform="translate(-4 -9) rotate(8 512 512)" fill="#FFF6E5" stroke="#FFF6E5" stroke-width="82" stroke-linejoin="round" stroke-linecap="round">
+      <use href="#capsule-shell" transform="translate(8 17)"/>
+      <use href="#capsule-shell"/>
+    </g>
+  </g>
+
+  <!-- Exact Pop Capsule CL mark from logo-6-pop-capsule-cl.svg -->
+  <g transform="translate(-4 -9) rotate(8 512 512)">
+    <use href="#capsule-shell" fill="#111111" stroke="#111111" stroke-width="15" transform="translate(8 17)"/>
+    <use href="#capsule-shell" fill="#FFF6E5"/>
+    <g clip-path="url(#shell)">
+      <path fill="#F02D3A" d="M149 475C337 505 655 481 875 452V230H149Z"/>
+      <path fill="url(#dots)" d="M143 598c52 91 97 142 214 153 207 20 396-18 514-119l15 175H143Z"/>
+      <path fill="none" stroke="#111111" stroke-width="11" d="M149 475C337 505 655 481 875 452"/>
+    </g>
+    <use href="#capsule-shell" fill="none" stroke="#111111" stroke-width="15"/>
+    <g fill="#FFF6E5" fill-rule="evenodd">
+      <g transform="translate(316 267) scale(.55)">
+        <path d="M4 0h24q3 0 3 4v80h45q4 0 4 4v21q0 4-4 4H4q-4 0-4-4V4q0-4 4-4Z"/>
+        <path transform="translate(89)" d="M49-2c32 0 50 22 50 58s-18 59-50 59S0 92 0 56 17-2 49-2Zm0 27c-13 0-19 13-19 31 0 19 6 32 19 32s20-13 20-32c0-18-7-31-20-31Z"/>
+      </g>
+      <path transform="translate(235 341) rotate(-4 0 56)" d="M49-2c32 0 51 22 51 58 0 19-5 35-15 45l16 13-21 14-17-15q-6 2-14 2C17 115 0 92 0 56S17-2 49-2Zm0 27c-13 0-19 13-19 31 0 19 6 32 19 32s21-13 21-32c0-18-8-31-21-31Z"/>
+      <path transform="translate(346 339) rotate(-2 0 56)" d="M4 0h22q4 0 4 4v66q0 18 15 18t15-18V4q0-4 4-4h22q4 0 4 4v67q0 44-45 44T0 71V4q0-4 4-4Z"/>
+      <path transform="translate(448 343) rotate(2 0 56)" d="M5 0h22q5 0 5 5v103q0 5-5 5H5q-5 0-5-5V5q0-5 5-5Z"/>
+      <path transform="translate(493 337) rotate(-2 0 56)" d="M4 0h70q4 0 4 4v18q0 4-4 4H30v17h34q4 0 4 4v18q0 4-4 4H30v18h45q4 0 4 4v18q0 4-4 4H4q-4 0-4-4V4q0-4 4-4Z"/>
+      <path transform="translate(583 337) rotate(2 0 56)" d="M4 0h42q45 0 45 36 0 24-20 33l24 38q4 6-3 6H67q-5 0-8-5L39 76h-9v33q0 4-4 4H4q-4 0-4-4V4q0-4 4-4Zm26 25v27h15q16 0 16-14 0-13-16-13Z"/>
+      <path transform="translate(690 333) rotate(4 0 56)" d="M49-2c32 0 50 22 50 58s-18 59-50 59S0 92 0 56 17-2 49-2Zm0 27c-13 0-19 13-19 31 0 19 6 32 19 32s20-13 20-32c0-18-7-31-20-31Z"/>
+    </g>
+    <path fill="#FFF6E5" stroke="#111111" stroke-width="8" d="M639 263h83a28 28 0 0 1 0 56h-83a28 28 0 0 1 0-56Z"/>
+    <path fill="#111111" d="M670.15 293.82 681.01 296.35Q679.92 299.87 677.57 302.23Q675.21 304.6 671.73 305.8Q668.24 307 662.85 307Q656.31 307 652.16 305.53Q648.02 304.07 645.01 300.38Q642 296.68 642 290.93Q642 283.25 647.29 279.12Q652.59 275 662.27 275Q669.85 275 674.19 277.36Q678.52 279.73 680.63 284.62L669.69 286.5Q669.11 285.08 668.48 284.43Q667.44 283.33 665.94 282.74Q664.43 282.15 662.57 282.15Q658.36 282.15 656.12 284.77Q654.42 286.71 654.42 290.86Q654.42 296.01 656.45 297.92Q658.47 299.83 662.14 299.83Q665.69 299.83 667.51 298.29Q669.33 296.75 670.15 293.82ZM688.26 275.53H700.66V298.84H720V306.45H688.26Z"/>
+    <g fill="#1D4ED8" fill-rule="evenodd">
+      <path transform="translate(270 525) rotate(-8 75 90)" d="M5 0h47l27 65L107 0h47q7 0 4 7l-54 103v64q0 8-10 8H64q-10 0-10-8v-64L0 7q-4-7 5-7Z"/>
+      <path transform="translate(426 530) rotate(-1 87 91)" d="M0 173 45 14Q50 0 63 0h50q13 0 17 14l44 159q3 10-9 10h-34q-9 0-11-9l-6-23H59l-6 24q-3 8-11 8H10q-12 0-10-10Zm70-60h35L88 45Z"/>
+      <path transform="translate(626 513) rotate(12 33 90)" d="M8 0h51q9 0 7 11L56 116q-1 9-10 9H23q-9 0-10-9L1 12Q0 0 8 0Zm26 145c14 0 23 7 23 21 0 13-9 21-23 21s-22-8-22-21c0-14 8-21 22-21Z"/>
+    </g>
+  </g>
+</svg>

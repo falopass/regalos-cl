@@ -25,6 +25,7 @@ import {
 } from '../components/ui';
 import { audienceVisual, budgetVisual, occasionVisual, TONES, type Tone } from '../components/theme';
 import {
+  findPublishedProductByShortCode,
   getActiveLiveLists,
   getBudgetCounts,
   getCatalogStats,
@@ -59,6 +60,12 @@ import {
 import { resolveOutboundProductUrl } from '../lib/affiliate';
 import { formatRelativeTimeEs, formatRemainingDealTime } from '../lib/slug';
 import { getChristmasCountdown, toIsoOrNull } from '../lib/season';
+import {
+  buildProductCodeUrl,
+  buildWhatsAppShareUrl,
+  getProductShortCode,
+  normalizeShortCodeQuery,
+} from '../lib/viral-kit';
 import type { Env } from '../types';
 
 export const publicRoutes = new Hono<{ Bindings: Env }>();
@@ -78,7 +85,7 @@ const HOME_FAQ = [
   },
   {
     q: 'Vi un producto en TikTok o Instagram, ¿cómo lo encuentro?',
-    a: 'Cada video tiene un código (#01, #02…). Escríbelo en el buscador de códigos o abre la página de videos para ver exactamente los productos que mostramos.',
+    a: 'Cada producto tiene un código de 4 dígitos (como #9185) y cada compilado un código corto (#01, #02…). Escríbelo en el buscador o entra directo a /c/código para llegar al instante.',
   },
   {
     q: '¿Llegará antes de Navidad o del cumpleaños?',
@@ -116,8 +123,31 @@ function FloatCard({ class: className, style, children }: { class: string; style
   );
 }
 
+// Direct product short-code redirect (/c/9185 -> /producto/:slug)
+publicRoutes.get('/c/:code', async (c) => {
+  const rawCode = c.req.param('code') || '';
+  const cleanCode = rawCode.replace(/^#/, '').trim().slice(0, 24);
+  c.header('Cache-Control', 'no-store');
+  if (!cleanCode) {
+    return c.redirect('/', 302);
+  }
+  const product = await findPublishedProductByShortCode(c.env, cleanCode);
+  if (product) {
+    const utmSource = c.req.query('utm_source') || c.req.query('src');
+    const qs = utmSource ? `?src=${encodeURIComponent(utmSource)}` : '';
+    return c.redirect(`/producto/${product.slug}${qs}`, 302);
+  }
+  return c.redirect(`/?code=${encodeURIComponent(cleanCode)}`, 302);
+});
+
 publicRoutes.get('/', async (c) => {
-  const [config, deals, featured, budgetCounts, taxCounts, collections, liveLists, stats, trends] = await Promise.all([
+  const incomingQ = (c.req.query('q') || '').trim().slice(0, 80);
+  if (incomingQ) {
+    return c.redirect(`/buscar?q=${encodeURIComponent(incomingQ)}`, 302);
+  }
+  const requestedCode = (c.req.query('code') || '').replace(/^#/, '').trim().slice(0, 20);
+
+  const [config, deals, featured, budgetCounts, taxCounts, collections, liveLists, stats, trends, codeNoticeProduct] = await Promise.all([
     getSiteConfig(c.env),
     queryPublishedProducts(c.env, { onlyDeals: true, sort: 'discount', limit: 12 }),
     queryPublishedProducts(c.env, { sort: 'trending', limit: 12 }),
@@ -127,6 +157,7 @@ publicRoutes.get('/', async (c) => {
     getActiveLiveLists(c.env),
     getCatalogStats(c.env),
     getMarketTrends(c.env, 16),
+    requestedCode ? findPublishedProductByShortCode(c.env, requestedCode) : Promise.resolve(null),
   ]);
 
   const [titleLead, titleAccent] = splitHeroTitle(config.heroTitle);
@@ -153,6 +184,53 @@ publicRoutes.get('/', async (c) => {
         buildFaqJsonLd(HOME_FAQ),
       ]}
     >
+      {requestedCode && (
+        <section class="mx-auto max-w-7xl px-4 pt-4">
+          {codeNoticeProduct ? (
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-mint-50 px-4 py-3 text-sm text-ink shadow-pop-xs">
+              <div class="flex items-center gap-2.5">
+                <span class="tnum rounded-full border-2 border-ink bg-sun-400 px-2.5 py-0.5 font-mono text-xs font-extrabold">
+                  #{getProductShortCode(codeNoticeProduct)}
+                </span>
+                <span class="font-semibold">
+                  Encontramos <strong class="font-extrabold">{codeNoticeProduct.title}</strong> ({formatClp(codeNoticeProduct.priceClp)}).
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <a href={`/producto/${codeNoticeProduct.slug}`} class="btn btn-coral btn-sm">
+                  Ver producto <Icon name="arrowRight" class="h-3.5 w-3.5" strokeWidth={2.6} />
+                </a>
+                <a href="/" class="icon-btn !h-8 !w-8" aria-label="Cerrar aviso">
+                  <Icon name="x" class="h-3.5 w-3.5" strokeWidth={2.6} />
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-sun-50 px-4 py-3 text-sm text-ink shadow-pop-xs" role="status">
+              <div class="flex items-start gap-2.5">
+                <Icon name="alert" class="mt-0.5 h-5 w-5 shrink-0 text-coral-600" />
+                <p class="font-medium leading-snug">
+                  No encontramos un producto activo con el código{' '}
+                  <strong class="tnum rounded bg-white px-1.5 py-0.5 font-mono font-extrabold text-ink">#{requestedCode}</strong>.
+                  Puede que ya se haya agotado o cambiado de stock; prueba buscarlo abajo o mira las ofertas de hoy.
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <a href="#buscador" class="btn btn-ink btn-sm">
+                  Buscar
+                </a>
+                <a href="/ofertas" class="btn btn-coral btn-sm">
+                  Ver ofertas
+                </a>
+                <a href="/" class="icon-btn !h-8 !w-8" aria-label="Cerrar aviso">
+                  <Icon name="x" class="h-3.5 w-3.5" strokeWidth={2.6} />
+                </a>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Hero */}
       <section class="relative overflow-hidden">
         <div class="dots-bg pointer-events-none absolute inset-0 opacity-70"></div>
@@ -198,7 +276,7 @@ publicRoutes.get('/', async (c) => {
                   type="text"
                   name="code"
                   inputmode="numeric"
-                  placeholder="¿Vienes de un video? Código, ej: 01"
+                  placeholder="¿Vienes de un video? Código, ej: #9185 o 01"
                   class="w-full bg-transparent text-sm font-semibold text-ink placeholder:text-ink-400 focus:outline-none"
                 />
               </label>
@@ -692,7 +770,8 @@ publicRoutes.get('/buscar', async (c) => {
   const audience = c.req.query('audience') || '';
   const occasion = c.req.query('occasion') || '';
   const budgetSlug = c.req.query('budget') || '';
-  const q = (c.req.query('q') || '').slice(0, 80);
+  const rawCodeParam = (c.req.query('code') || '').replace(/^#/, '').trim().slice(0, 20);
+  const q = (c.req.query('q') || (rawCodeParam ? `#${rawCodeParam}` : '')).slice(0, 80);
   const onlyFull = c.req.query('full') === '1';
   const onlyDeals = c.req.query('deals') === '1';
   const sort = (c.req.query('sort') as 'featured' | 'price_asc' | 'price_desc' | 'discount' | 'newest') || 'featured';
@@ -758,7 +837,7 @@ publicRoutes.get('/buscar', async (c) => {
             <h1 class="font-display text-[2.3rem] font-extrabold leading-none tracking-tight text-ink sm:text-5xl">
               Buscador de <span class="marker">regalos</span>
             </h1>
-            <p class="mt-3 text-[0.95rem] text-ink-500">Combina persona, ocasión y presupuesto máximo en pesos chilenos.</p>
+            <p class="mt-3 text-[0.95rem] text-ink-500">Combina persona, ocasión, presupuesto en CLP o escribe un #código de video.</p>
           </div>
           <a href="/sorpresa" class="btn btn-paper hidden sm:inline-flex">
             <Icon name="dice" class="h-4 w-4 text-grape-500" /> Sorpréndeme
@@ -1115,6 +1194,9 @@ publicRoutes.get('/producto/:slug', async (c) => {
   const relatedFiltered = related.filter((r) => r.id !== product.id).slice(0, 8);
 
   const path = `/producto/${product.slug}`;
+  const shortCode = getProductShortCode(product);
+  const codeUrl = buildProductCodeUrl(product, config.siteUrl);
+  const whatsappUrl = buildWhatsAppShareUrl(product, config.siteUrl);
   const targetUrl = resolveOutboundProductUrl(product, config);
   const remaining = product.isDeal ? formatRemainingDealTime(product.dealExpiresAt) : null;
   const expiresIso = remaining ? toIsoOrNull(product.dealExpiresAt) : null;
@@ -1248,8 +1330,8 @@ publicRoutes.get('/producto/:slug', async (c) => {
                   type="button"
                   class="fav-btn !h-11 !w-11"
                   data-share
-                  data-share-url={`${config.siteUrl}${path}`}
-                  data-share-title={product.title}
+                  data-share-url={codeUrl}
+                  data-share-title={`${product.title} (#${shortCode})`}
                   aria-label="Compartir este regalo"
                 >
                   <Icon name="share" strokeWidth={2.2} />
@@ -1303,6 +1385,16 @@ publicRoutes.get('/producto/:slug', async (c) => {
 
           <div class="flex flex-col">
             <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                data-copy-url={codeUrl}
+                title={`Copiar link directo /c/${shortCode}`}
+                aria-label={`Código #${shortCode}, tocar para copiar enlace corto`}
+                class="tnum inline-flex items-center gap-1 rounded-full border border-ink/20 bg-ink-50 px-2.5 py-0.5 font-mono text-xs font-extrabold text-ink-700 transition hover:border-ink hover:bg-sun-100 hover:text-ink"
+              >
+                <Icon name="hash" class="h-3 w-3 text-coral-600" strokeWidth={2.8} />
+                <span data-copy-label>{shortCode}</span>
+              </button>
               {audiences.map((a) => {
                 const item = AUDIENCE_MAP.get(a);
                 if (!item) return null;
@@ -1367,6 +1459,25 @@ publicRoutes.get('/producto/:slug', async (c) => {
                 Ver precio y comprar en Mercado Libre
                 <Icon name="external" class="h-5 w-5" strokeWidth={2.4} />
               </a>
+              <div class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center justify-center gap-2 rounded-xl border border-mint-600/30 bg-mint-50/80 px-4 py-2.5 text-sm font-bold text-mint-800 transition hover:border-mint-600 hover:bg-mint-100"
+                >
+                  <Icon name="whatsapp" class="h-4 w-4 text-mint-600" strokeWidth={2.2} />
+                  Enviar por WhatsApp
+                </a>
+                <button
+                  type="button"
+                  data-copy-url={codeUrl}
+                  class="inline-flex items-center justify-center gap-2 rounded-xl border border-ink/15 bg-ink-50/70 px-4 py-2.5 text-sm font-bold text-ink-700 transition hover:border-ink hover:bg-sun-50 hover:text-ink"
+                >
+                  <Icon name="copy" class="h-4 w-4 text-ink-500" strokeWidth={2.2} />
+                  <span data-copy-label>Copiar link /c/{shortCode}</span>
+                </button>
+              </div>
               {hasVideo && (
                 <button
                   type="button"
@@ -1549,17 +1660,36 @@ publicRoutes.get('/sorpresa', async (c) => {
 
 publicRoutes.get('/api/count', async (c) => {
   const tier = BUDGET_MAP.get(c.req.query('budget') || '');
-  const items = await queryPublishedProducts(c.env, {
-    audience: c.req.query('audience') || undefined,
-    occasion: c.req.query('occasion') || undefined,
-    minClp: tier?.minClp,
-    maxClp: tier?.maxClp ?? undefined,
-    onlyFull: c.req.query('full') === '1',
-    onlyDeals: c.req.query('deals') === '1',
-    q: (c.req.query('q') || '').slice(0, 80) || undefined,
-    limit: 500,
-  });
-  return c.json({ count: items.length }, 200, { 'Cache-Control': 'public, max-age=60' });
+  const q = (c.req.query('q') || '').slice(0, 80);
+  const normalizedCode = q ? normalizeShortCodeQuery(q) : null;
+
+  const [items, exactProduct] = await Promise.all([
+    queryPublishedProducts(c.env, {
+      audience: c.req.query('audience') || undefined,
+      occasion: c.req.query('occasion') || undefined,
+      minClp: tier?.minClp,
+      maxClp: tier?.maxClp ?? undefined,
+      onlyFull: c.req.query('full') === '1',
+      onlyDeals: c.req.query('deals') === '1',
+      q: q || undefined,
+      limit: 500,
+    }),
+    normalizedCode ? findPublishedProductByShortCode(c.env, normalizedCode) : Promise.resolve(null),
+  ]);
+
+  const codeMatch = exactProduct
+    ? {
+        shortCode: getProductShortCode(exactProduct),
+        slug: exactProduct.slug,
+        title: exactProduct.title,
+        priceClp: exactProduct.priceClp,
+        priceLabel: formatClp(exactProduct.priceClp),
+        imageUrl: productImageSrc(exactProduct),
+        url: `/producto/${exactProduct.slug}`,
+      }
+    : null;
+
+  return c.json({ count: items.length, codeMatch }, 200, { 'Cache-Control': 'public, max-age=60' });
 });
 
 publicRoutes.get('/sobre', async (c) => {

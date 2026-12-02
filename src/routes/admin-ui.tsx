@@ -21,6 +21,7 @@ import {
 } from '../lib/auth';
 import { classifyAffiliateUrl, isEligibleProductUrlForLinkbuilder } from '../lib/affiliate';
 import { formatRelativeTimeEs } from '../lib/slug';
+import { getProductShortCode, VIRAL_MODES } from '../lib/viral-kit';
 import type { Env, SiteConfig } from '../types';
 
 export const adminUiRoutes = new Hono<{ Bindings: Env }>();
@@ -97,6 +98,212 @@ function AdminShell({
         </header>
 
         <main class="mx-auto max-w-7xl px-4 py-6">{children}</main>
+        <dialog
+          id="viral-kit-modal"
+          aria-label="Generador Kit Viral @loquieroyacl"
+          class="m-auto w-[min(56rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-3xl border-2 border-zinc-950 bg-white p-0 text-zinc-900 shadow-2xl backdrop:bg-zinc-950/60 backdrop:backdrop-blur-xs"
+        >
+          <div class="flex max-h-[90vh] flex-col">
+            <div class="flex items-start justify-between gap-3 border-b border-zinc-200 bg-zinc-950 px-5 py-4 text-white">
+              <div class="flex min-w-0 items-center gap-3">
+                <img
+                  data-vk-thumb
+                  src=""
+                  alt=""
+                  class="hidden h-12 w-12 shrink-0 rounded-xl border border-zinc-700 bg-white object-contain p-1"
+                />
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                      Kit Viral @loquieroyacl
+                    </span>
+                    <span
+                      data-vk-code
+                      class="tnum rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[11px] font-extrabold text-zinc-950"
+                    >
+                      #0000
+                    </span>
+                    <span data-vk-price class="tnum text-xs font-extrabold text-emerald-300"></span>
+                  </div>
+                  <h2 data-vk-title class="mt-1 truncate font-display text-base font-extrabold text-white">
+                    Cargando kit...
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-vk-close
+                class="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-bold text-zinc-200 hover:bg-rose-600 hover:text-white"
+              >
+                Cerrar ✕
+              </button>
+            </div>
+
+            <div class="border-b border-zinc-200 bg-zinc-50 px-5 py-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5" data-vk-modes>
+                  {VIRAL_MODES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      data-vk-mode={m.id}
+                      title={m.tagline}
+                      class="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs font-extrabold text-zinc-800 transition hover:border-zinc-900"
+                    >
+                      <span>{m.label}</span>
+                      <span
+                        data-vk-rec-badge={m.id}
+                        class="hidden rounded-full bg-emerald-100 px-1.5 py-px text-[9.5px] font-extrabold text-emerald-800"
+                      >
+                        Top
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-vk-copy="script"
+                    class="rounded-xl bg-zinc-950 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-rose-600"
+                  >
+                    Copiar guion
+                  </button>
+                  <button
+                    type="button"
+                    data-vk-copy="prompts"
+                    class="rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-violet-700"
+                  >
+                    Copiar prompts
+                  </button>
+                  <button
+                    type="button"
+                    data-vk-copy="caption"
+                    class="rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs font-extrabold text-zinc-800 hover:bg-zinc-100"
+                  >
+                    Copiar caption
+                  </button>
+                  <button
+                    type="button"
+                    data-vk-copy="link"
+                    data-vk-copy-link-btn
+                    class="rounded-xl bg-amber-400 px-3 py-1.5 font-mono text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
+                  >
+                    Copiar link /c/
+                  </button>
+                  <a
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-vk-wa
+                    class="rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    WhatsApp ↗
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-5">
+              <div data-vk-status class="rounded-2xl border border-zinc-200 bg-zinc-50 p-6 text-center text-sm font-semibold text-zinc-500">
+                Generando kit viral...
+              </div>
+
+              <div data-vk-content class="hidden space-y-5">
+                <div class="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                      Hook (primeros 1.5s) · <span data-vk-mode-label></span>
+                    </span>
+                    <button
+                      type="button"
+                      data-vk-copy="hook"
+                      class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-800 hover:bg-amber-100"
+                    >
+                      Copiar hook
+                    </button>
+                  </div>
+                  <p data-vk-hook class="mt-1.5 font-display text-base font-extrabold text-zinc-950"></p>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                      Guion estructurado 15 segundos (TikTok / Reels)
+                    </h3>
+                    <button
+                      type="button"
+                      data-vk-copy="script"
+                      class="text-xs font-extrabold text-rose-600 hover:underline"
+                    >
+                      Copiar guion completo
+                    </button>
+                  </div>
+                  <div data-vk-script class="mt-2 grid grid-cols-1 gap-2.5 md:grid-cols-2"></div>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                      Fotos R2 del producto (para Kling / Hailuo / Veo Image-to-Video)
+                    </h3>
+                    <span data-vk-photo-count class="text-[11px] font-bold text-zinc-500"></span>
+                  </div>
+                  <div data-vk-photos class="mt-2 flex flex-wrap gap-2.5"></div>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                      3 Prompts IA Image-to-Video (EN · Kling / Hailuo / Veo)
+                    </h3>
+                    <button
+                      type="button"
+                      data-vk-copy="prompts"
+                      class="text-xs font-extrabold text-violet-700 hover:underline"
+                    >
+                      Copiar los 3 prompts
+                    </button>
+                  </div>
+                  <div data-vk-prompts class="mt-2 space-y-2.5"></div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div class="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
+                    <div class="flex items-center justify-between gap-2">
+                      <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                        Caption TikTok / Reels
+                      </h3>
+                      <button
+                        type="button"
+                        data-vk-copy="caption"
+                        class="rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-800 hover:bg-zinc-100"
+                      >
+                        Copiar caption
+                      </button>
+                    </div>
+                    <pre data-vk-caption class="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-800"></pre>
+                  </div>
+
+                  <div class="rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
+                    <div class="flex items-center justify-between gap-2">
+                      <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-500">
+                        Comentario fijado
+                      </h3>
+                      <button
+                        type="button"
+                        data-vk-copy="pinned"
+                        class="rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-800 hover:bg-zinc-100"
+                      >
+                        Copiar comentario
+                      </button>
+                    </div>
+                    <pre data-vk-pinned class="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-zinc-800"></pre>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </dialog>
         <div id="admin-toast" class="fixed bottom-4 right-4 z-50 hidden rounded-xl bg-zinc-950 px-4 py-3 text-sm font-bold text-white shadow-xl"></div>
         <script src="/assets/admin.js" defer></script>
       </body>
@@ -386,12 +593,24 @@ adminUiRoutes.get('/', async (c) => {
                 </tr>
               </thead>
               <tbody class="divide-y divide-zinc-100">
-                {stats.topProducts.map((p) => (
+                {stats.topProducts.map((p) => {
+                  const code = getProductShortCode({ id: p.id, mlItemId: p.ml_item_id, slug: p.slug });
+                  return (
                   <tr key={p.id}>
                     <td class="py-2.5 font-semibold text-zinc-900">
-                      <a href={`/producto/${p.slug}`} target="_blank" class="hover:text-rose-600">
-                        {p.title.slice(0, 48)}
-                      </a>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-copy-text={`${config.siteUrl}/c/${code}`}
+                          title={`Copiar ${config.siteUrl}/c/${code}`}
+                          class="tnum rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-zinc-700 hover:bg-amber-200"
+                        >
+                          #{code}
+                        </button>
+                        <a href={`/producto/${p.slug}`} target="_blank" class="hover:text-rose-600">
+                          {p.title.slice(0, 42)}
+                        </a>
+                      </div>
                     </td>
                     <td class="py-2.5 text-right">{formatClp(p.price_clp)}</td>
                     <td class="py-2.5 text-right">
@@ -399,9 +618,19 @@ adminUiRoutes.get('/', async (c) => {
                         {p.commission_tier}%
                       </span>
                     </td>
-                    <td class="py-2.5 text-right font-extrabold text-rose-600">{p.clicks}</td>
+                    <td class="py-2.5 text-right whitespace-nowrap">
+                      <span class="mr-2 font-extrabold text-rose-600">{p.clicks}</span>
+                      <button
+                        type="button"
+                        data-open-viral-kit={p.id}
+                        class="rounded-md bg-violet-100 px-2 py-0.5 text-[10.5px] font-extrabold text-violet-800 hover:bg-violet-600 hover:text-white"
+                      >
+                        Kit Viral
+                      </button>
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -766,7 +995,9 @@ adminUiRoutes.get('/afiliados', async (c) => {
               ¡Excelente! No hay productos pendientes en este filtro.
             </p>
           ) : (
-            rows.map((item, idx) => (
+            rows.map((item, idx) => {
+              const shortCode = getProductShortCode(item);
+              return (
               <div
                 key={item.id}
                 data-aff-row={item.id}
@@ -783,6 +1014,14 @@ adminUiRoutes.get('/afiliados', async (c) => {
                     )}
                     <div class="min-w-0">
                       <div class="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-copy-text={`${config.siteUrl}/c/${shortCode}`}
+                          title={`Copiar ${config.siteUrl}/c/${shortCode}`}
+                          class="tnum rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold text-amber-950 hover:bg-amber-300"
+                        >
+                          #{shortCode}
+                        </button>
                         <span class="font-bold text-xs text-zinc-950 truncate">{item.title}</span>
                         <span class="text-xs font-extrabold text-zinc-700">{formatClp(item.priceClp)}</span>
                         <span class={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${item.status === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
@@ -814,6 +1053,13 @@ adminUiRoutes.get('/afiliados', async (c) => {
                     </div>
                   </div>
                   <div class="flex items-center gap-2 shrink-0 text-xs">
+                    <button
+                      type="button"
+                      data-open-viral-kit={item.id}
+                      class="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-violet-700"
+                    >
+                      Kit Viral
+                    </button>
                     <a
                       href={item.publicMlUrl}
                       target="_blank"
@@ -853,7 +1099,8 @@ adminUiRoutes.get('/afiliados', async (c) => {
                   </div>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -1369,6 +1616,7 @@ adminUiRoutes.get('/productos', async (c) => {
                     const g = JSON.parse(p.galleryJson || '[]');
                     if (Array.isArray(g) && g.length > photoCount) photoCount = g.length;
                   } catch {}
+                  const shortCode = getProductShortCode(p);
                   const affKind = classifyAffiliateUrl(p.affiliateUrl);
                   const hasOfficialAff = affKind === 'short_official' || affKind === 'social_list';
                   const hasTaggedAff = affKind === 'tagged_params';
@@ -1380,7 +1628,17 @@ adminUiRoutes.get('/productos', async (c) => {
                           <img src={p.imageUrl} alt="" class="h-11 w-11 shrink-0 rounded-lg border border-zinc-200 bg-white object-contain p-0.5" loading="lazy" />
                         )}
                         <div class="min-w-0">
-                          <div class="font-bold text-zinc-900">{p.title}</div>
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              data-copy-text={`${config.siteUrl}/c/${shortCode}`}
+                              title={`Copiar link corto ${config.siteUrl}/c/${shortCode}`}
+                              class="tnum rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold text-amber-950 hover:bg-amber-300"
+                            >
+                              #{shortCode}
+                            </button>
+                            <span class="font-bold text-zinc-900">{p.title}</span>
+                          </div>
                           <div class="text-[11px] text-zinc-500">
                             {p.mlItemId || 'Manual'} · {photoCount} fotos {p.videoUrl ? '· ▶ Video' : ''} {p.trendBadge ? `· ${p.trendBadge}` : ''} · Com. {p.commissionTier}% {p.isDeal === 1 ? '· OFERTA 24H' : ''}
                           </div>
@@ -1417,6 +1675,13 @@ adminUiRoutes.get('/productos', async (c) => {
                       </div>
                     </td>
                     <td class="py-2.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        data-open-viral-kit={p.id}
+                        class="mr-2 rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-violet-700"
+                      >
+                        Kit Viral
+                      </button>
                       <button
                         type="button"
                         data-quick-aff-id={p.id}

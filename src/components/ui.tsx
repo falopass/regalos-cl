@@ -82,7 +82,7 @@ export function CarouselItem({ children, wide = false }: { children: Child; wide
 
 export function ProductGrid({ items, pagePath, config, videoSlug, eagerCount = 2 }: { items: ProductRow[]; pagePath: string; config?: SiteConfig; videoSlug?: string; eagerCount?: number }) {
   return (
-    <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
+    <div data-product-grid class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
       {items.map((item, i) => (
         <ProductCard key={item.id} product={item} pagePath={pagePath} config={config} videoSlug={videoSlug} index={i} eager={i < eagerCount} />
       ))}

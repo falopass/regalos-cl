@@ -1,4 +1,5 @@
 import './styles.css';
+import { normalizeShortCodeQuery } from '../lib/viral-kit';
 
 const FAV_KEY = 'rj_favs';
 const MAX_FAVS = 60;
@@ -703,13 +704,168 @@ function toggleFav(btn: HTMLElement) {
   toast('Guardado en Mi lista', { href: '/mi-lista', label: 'Ver lista' });
 }
 
-/* ---------------------------------------------------------------- Gift finder live count */
+/* ---------------------------------------------------------------- Gift finder live count + instant #code match */
+
+interface CodeMatchInfo {
+  shortCode: string;
+  title: string;
+  priceLabel: string;
+  imageUrl: string;
+  url: string;
+}
+
+function matchesCardShortCode(cardCode: string, normalizedQuery: string): boolean {
+  if (!cardCode || !normalizedQuery) return false;
+  if (cardCode === normalizedQuery) return true;
+  if (normalizedQuery.length < 4 && cardCode === normalizedQuery.padStart(4, '0')) return true;
+  if (normalizedQuery.length > 4 && cardCode === normalizedQuery.slice(-4)) return true;
+  if (normalizedQuery.length >= 2 && cardCode.endsWith(normalizedQuery)) return true;
+  return false;
+}
+
+function findDomCodeMatch(normalizedCode: string): CodeMatchInfo | null {
+  const cards = $$<HTMLElement>('article[data-short-code]');
+  let fallback: HTMLElement | null = null;
+  for (const card of cards) {
+    const code = (card.dataset.shortCode || '').trim();
+    if (code === normalizedCode) {
+      return {
+        shortCode: code,
+        title: card.dataset.productTitle || 'Ver producto',
+        priceLabel: card.dataset.productPrice || '',
+        imageUrl: card.dataset.productImg || '',
+        url: card.dataset.productUrl || `/c/${code}`,
+      };
+    }
+    if (!fallback && matchesCardShortCode(code, normalizedCode)) {
+      fallback = card;
+    }
+  }
+  if (!fallback) return null;
+  const code = (fallback.dataset.shortCode || '').trim();
+  return {
+    shortCode: code,
+    title: fallback.dataset.productTitle || 'Ver producto',
+    priceLabel: fallback.dataset.productPrice || '',
+    imageUrl: fallback.dataset.productImg || '',
+    url: fallback.dataset.productUrl || `/c/${code}`,
+  };
+}
+
+function filterGridByShortCode(rawValue: string) {
+  const grids = $$<HTMLElement>('[data-product-grid]');
+  if (grids.length === 0) return;
+  const normalized = normalizeShortCodeQuery(rawValue);
+
+  for (const grid of grids) {
+    const cards = $$<HTMLElement>('article[data-short-code]', grid);
+    if (!normalized) {
+      cards.forEach((card) => {
+        card.hidden = false;
+        card.classList.remove('ring-2', 'ring-coral-500', 'rounded-[1.65rem]');
+      });
+      continue;
+    }
+    const matching = cards.filter((card) => matchesCardShortCode((card.dataset.shortCode || '').trim(), normalized));
+    if (matching.length === 0) {
+      cards.forEach((card) => {
+        card.hidden = false;
+        card.classList.remove('ring-2', 'ring-coral-500', 'rounded-[1.65rem]');
+      });
+      continue;
+    }
+    const matchedSet = new Set(matching);
+    cards.forEach((card) => {
+      const isHit = matchedSet.has(card);
+      card.hidden = !isHit;
+      card.classList.toggle('ring-2', isHit);
+      card.classList.toggle('ring-coral-500', isHit);
+      card.classList.toggle('rounded-[1.65rem]', isHit);
+    });
+  }
+}
+
+function renderCodeMatchBanner(container: HTMLElement | null, match: CodeMatchInfo | null) {
+  if (!container) return;
+  container.innerHTML = '';
+  if (!match) {
+    container.hidden = true;
+    return;
+  }
+
+  const row = document.createElement('a');
+  row.href = match.url;
+  row.className = 'group flex items-center gap-3 text-ink';
+
+  if (match.imageUrl) {
+    const img = document.createElement('img');
+    img.src = match.imageUrl;
+    img.alt = '';
+    img.width = 48;
+    img.height = 48;
+    img.className = 'h-12 w-12 shrink-0 rounded-xl border border-ink/15 bg-white object-contain p-1';
+    row.appendChild(img);
+  }
+
+  const body = document.createElement('span');
+  body.className = 'min-w-0 flex-1';
+
+  const meta = document.createElement('span');
+  meta.className = 'flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold';
+
+  const pill = document.createElement('span');
+  pill.className = 'tnum rounded-full border border-ink bg-sun-400 px-2 py-0.5 font-mono text-[10.5px] text-ink';
+  pill.textContent = `#${match.shortCode}`;
+  meta.appendChild(pill);
+
+  const kicker = document.createElement('span');
+  kicker.className = 'text-coral-600';
+  kicker.textContent = 'Código encontrado al instante';
+  meta.appendChild(kicker);
+
+  const title = document.createElement('span');
+  title.className = 'mt-0.5 block truncate font-display text-sm font-extrabold text-ink group-hover:text-coral-600';
+  title.textContent = match.title;
+
+  body.appendChild(meta);
+  body.appendChild(title);
+
+  if (match.priceLabel) {
+    const price = document.createElement('span');
+    price.className = 'tnum block text-xs font-extrabold text-ink-600';
+    price.textContent = match.priceLabel;
+    body.appendChild(price);
+  }
+
+  const cta = document.createElement('span');
+  cta.className = 'btn btn-coral btn-sm shrink-0';
+  cta.textContent = 'Abrir';
+
+  row.appendChild(body);
+  row.appendChild(cta);
+  container.appendChild(row);
+  container.hidden = false;
+}
 
 function initFinder() {
   $$<HTMLFormElement>('form[data-gift-finder]').forEach((form) => {
     const label = $('[data-finder-count]', form);
+    const codeBanner = $('[data-finder-code-match]', form);
+    const searchInput = $<HTMLInputElement>('input[name="q"]', form);
     let ctrl: AbortController | null = null;
     let timer = 0;
+
+    const applyInstantCode = () => {
+      const val = searchInput?.value || '';
+      const normalized = normalizeShortCodeQuery(val);
+      filterGridByShortCode(val);
+      if (!normalized) {
+        renderCodeMatchBanner(codeBanner, null);
+        return;
+      }
+      const domHit = findDomCodeMatch(normalized);
+      if (domHit) renderCodeMatchBanner(codeBanner, domHit);
+    };
 
     const update = () => {
       if (!label) return;
@@ -717,12 +873,13 @@ function initFinder() {
       for (const [k, v] of new FormData(form)) {
         if (typeof v === 'string' && v.trim()) params.set(k, v.trim());
       }
+      const normalized = normalizeShortCodeQuery(searchInput?.value || '');
       ctrl?.abort();
       ctrl = new AbortController();
       label.classList.add('is-loading');
       fetch(`/api/count?${params.toString()}`, { signal: ctrl.signal })
-        .then((r) => r.json() as Promise<{ count: number }>)
-        .then(({ count }) => {
+        .then((r) => r.json() as Promise<{ count: number; codeMatch?: CodeMatchInfo | null }>)
+        .then(({ count, codeMatch }) => {
           label.textContent =
             count === 0
               ? 'Sin resultados, prueba otro filtro'
@@ -731,6 +888,11 @@ function initFinder() {
                 : `Ver ${numberFmt.format(count)} ${count === 1 ? 'regalo' : 'regalos'}`;
           label.classList.remove('is-loading');
           restartClass(label, 'is-bump-text');
+          if (normalized) {
+            renderCodeMatchBanner(codeBanner, codeMatch || findDomCodeMatch(normalized));
+          } else {
+            renderCodeMatchBanner(codeBanner, null);
+          }
         })
         .catch((err) => {
           if ((err as DOMException)?.name !== 'AbortError') label.classList.remove('is-loading');
@@ -743,8 +905,9 @@ function initFinder() {
     });
     form.addEventListener('input', (ev) => {
       if ((ev.target as HTMLInputElement).type !== 'search') return;
+      applyInstantCode();
       window.clearTimeout(timer);
-      timer = window.setTimeout(update, 450);
+      timer = window.setTimeout(update, 320);
     });
     // Keep result URLs short and shareable: empty fields are not submitted.
     form.addEventListener('submit', () => {
@@ -753,6 +916,41 @@ function initFinder() {
       });
     });
   });
+
+  // Instant #code lookup inside the global SearchDialog as well
+  const searchDialog = document.getElementById('search-dialog');
+  if (searchDialog) {
+    const dialogInput = $<HTMLInputElement>('[data-search-input]', searchDialog);
+    const dialogBanner = $('[data-search-code-match]', searchDialog);
+    let dlgCtrl: AbortController | null = null;
+    let dlgTimer = 0;
+
+    dialogInput?.addEventListener('input', () => {
+      const val = dialogInput.value || '';
+      const normalized = normalizeShortCodeQuery(val);
+      window.clearTimeout(dlgTimer);
+      dlgCtrl?.abort();
+      if (!normalized) {
+        renderCodeMatchBanner(dialogBanner, null);
+        return;
+      }
+      const domHit = findDomCodeMatch(normalized);
+      if (domHit) {
+        renderCodeMatchBanner(dialogBanner, domHit);
+        return;
+      }
+      dlgTimer = window.setTimeout(() => {
+        dlgCtrl = new AbortController();
+        fetch(`/api/count?q=${encodeURIComponent(`#${normalized}`)}`, { signal: dlgCtrl.signal })
+          .then((r) => r.json() as Promise<{ codeMatch?: CodeMatchInfo | null }>)
+          .then(({ codeMatch }) => {
+            renderCodeMatchBanner(dialogBanner, codeMatch || null);
+          })
+          .catch(() => {});
+      }, 220);
+    });
+  }
+
   window.addEventListener('pageshow', () => {
     $$<HTMLInputElement>('form[data-gift-finder] input:disabled').forEach((input) => (input.disabled = false));
   });
@@ -796,6 +994,8 @@ function openVideoModal(rawJson: string) {
     productUrl?: string;
     targetUrl?: string;
     trackPayload?: string;
+    shortCode?: string;
+    whatsappUrl?: string;
   };
   try {
     data = JSON.parse(rawJson);
@@ -805,12 +1005,30 @@ function openVideoModal(rawJson: string) {
 
   const titleEl = $('[data-video-modal-title]', dialog);
   const priceEl = $('[data-video-modal-price]', dialog);
+  const codeEl = $('[data-video-modal-code]', dialog);
+  const waEl = $<HTMLAnchorElement>('[data-video-modal-wa]', dialog);
   const detailEl = $<HTMLAnchorElement>('[data-video-modal-detail]', dialog);
   const ctaEl = $<HTMLAnchorElement>('[data-video-modal-cta]', dialog);
   const stage = $('[data-video-modal-stage]', dialog);
 
   if (titleEl) titleEl.textContent = data.videoTitle || data.title || 'Video del producto';
   if (priceEl) priceEl.textContent = data.priceLabel || '';
+  if (codeEl) {
+    if (data.shortCode) {
+      codeEl.textContent = `#${data.shortCode}`;
+      codeEl.hidden = false;
+    } else {
+      codeEl.hidden = true;
+    }
+  }
+  if (waEl) {
+    if (data.whatsappUrl) {
+      waEl.href = data.whatsappUrl;
+      waEl.hidden = false;
+    } else {
+      waEl.hidden = true;
+    }
+  }
   if (detailEl && data.productUrl) detailEl.href = data.productUrl;
   if (ctaEl && data.targetUrl) {
     ctaEl.href = data.targetUrl;

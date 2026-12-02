@@ -3,6 +3,7 @@ import { AUDIENCE_MAP, formatClp } from '../db/taxonomy';
 import { resolveOutboundProductUrl } from '../lib/affiliate';
 import { formatRelativeTimeEs, formatRemainingDealTime } from '../lib/slug';
 import { toIsoOrNull } from '../lib/season';
+import { buildProductCodeUrl, buildWhatsAppShareUrl, getProductShortCode } from '../lib/viral-kit';
 import type { ProductRow } from '../db/schema';
 import type { SiteConfig } from '../types';
 import { Icon } from './Icon';
@@ -81,6 +82,11 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
   const savings =
     product.originalPriceClp && product.originalPriceClp > product.priceClp ? product.originalPriceClp - product.priceClp : 0;
   const productUrl = `/producto/${product.slug}`;
+  const shortCode = getProductShortCode(product);
+  const siteUrl = config?.siteUrl || 'https://loquieroya.cl';
+  const codeUrl = buildProductCodeUrl(product, siteUrl);
+  const whatsappUrl = buildWhatsAppShareUrl(product, siteUrl);
+  const priceLabel = formatClp(product.priceClp);
   const ytId = extractYouTubeId(product.videoUrl);
   const hasVideo = Boolean(product.videoUrl && (ytId || product.videoType === 'mp4'));
 
@@ -97,15 +103,26 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
         videoUrl: product.videoUrl,
         videoType: product.videoType || (ytId ? 'youtube' : 'mp4'),
         youtubeId: ytId,
-        priceLabel: formatClp(product.priceClp),
+        priceLabel,
         productUrl,
         targetUrl,
         trackPayload,
+        shortCode,
+        whatsappUrl,
       })
     : '';
 
   return (
-    <article class="@container h-full" data-reveal style={`--d:${(index % 4) * 70}ms`}>
+    <article
+      class="@container h-full"
+      data-reveal
+      data-short-code={shortCode}
+      data-product-title={product.title}
+      data-product-url={productUrl}
+      data-product-price={priceLabel}
+      data-product-img={imgSrc}
+      style={`--d:${(index % 4) * 70}ms`}
+    >
       <div class="pcard @lg:flex-row">
         <div class={`pcard-media shrink-0 @lg:aspect-auto @lg:min-h-[19rem] @lg:w-[42%] ${illustrated ? '' : '!bg-white'}`}>
           <a href={productUrl} class="block h-full w-full" data-vt-link aria-label={product.title}>
@@ -181,6 +198,15 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
 
         <div class="flex flex-1 flex-col p-3 @3xs:p-4 @lg:p-6">
           <div class="flex min-h-5 flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-copy-url={codeUrl}
+              title={`Copiar link directo /c/${shortCode}`}
+              aria-label={`Código #${shortCode}, tocar para copiar enlace`}
+              class="tnum inline-flex items-center rounded-full border border-ink/15 bg-ink-50 px-2 py-0.5 font-mono text-[10.5px] font-extrabold text-ink-600 transition hover:border-ink hover:bg-sun-100 hover:text-ink"
+            >
+              #{shortCode}
+            </button>
             {audienceTags.map((slug, i) => {
               const aud = AUDIENCE_MAP.get(slug);
               if (!aud) return null;
@@ -261,6 +287,16 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
             >
               Ver en Mercado Libre
               <Icon name="external" class="hidden h-4 w-4 @3xs:block" strokeWidth={2.4} />
+            </a>
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Compartir ${product.title} (#${shortCode}) por WhatsApp`}
+              class="mt-1.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-mint-600/25 bg-mint-50/75 px-2.5 py-1.5 text-[11px] font-bold text-mint-800 transition hover:border-mint-600 hover:bg-mint-100"
+            >
+              <Icon name="whatsapp" class="h-3.5 w-3.5 text-mint-600" strokeWidth={2.2} />
+              <span>WhatsApp</span>
             </a>
           </div>
         </div>

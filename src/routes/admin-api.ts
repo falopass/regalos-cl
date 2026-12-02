@@ -22,6 +22,16 @@ import {
 import { IngestPayloadSchema, processScrapedIngest } from '../lib/ingest';
 import { runScheduledMaintenance } from '../lib/scraper-cron';
 import { randomId, slugify } from '../lib/slug';
+import {
+  buildProductCodeUrl,
+  buildWhatsAppShareUrl,
+  extractProductGallery,
+  generateViralKit,
+  getProductShortCode,
+  inferBestViralMode,
+  isValidViralMode,
+  type ViralMode,
+} from '../lib/viral-kit';
 import { estimateCommissionTier, extractMlItemId, extractYouTubeId } from '../../packages/scraper/src/parser';
 import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
 import type { Env } from '../types';
@@ -390,6 +400,7 @@ adminApiRoutes.use('*', async (c, next) => {
     c.req.path.endsWith('/affiliates/bulk-update') ||
     c.req.path.endsWith('/affiliates/purge-unmonetized') ||
     c.req.path.endsWith('/media/fix-thumbnails') ||
+    (c.req.method === 'GET' && /\/products\/[^/]+\/viral-kit$/.test(c.req.path)) ||
     (c.req.method === 'DELETE' && /\/products\/[^/]+$/.test(c.req.path))
   ) {
     await next();
@@ -399,6 +410,53 @@ adminApiRoutes.use('*', async (c, next) => {
     return c.json({ ok: false, error: 'Sesión de administrador requerida' }, 401);
   }
   await next();
+});
+
+// Generador de Kit Viral @loquieroyacl (guion 15s, 3 prompts IA, caption, comentario fijado y link /c/XXXX)
+adminApiRoutes.get('/products/:id/viral-kit', async (c) => {
+  if (!(await isIngestAuthorized(c))) {
+    return c.json({ ok: false, error: 'No autorizado' }, 401);
+  }
+  const id = c.req.param('id');
+  const db = getDb(c.env);
+  const [config, rows] = await Promise.all([
+    getSiteConfig(c.env),
+    db.select().from(products).where(eq(products.id, id)).limit(1),
+  ]);
+  const product = rows[0];
+  if (!product) {
+    return c.json({ ok: false, error: 'Producto no encontrado' }, 404);
+  }
+
+  const rawMode = (c.req.query('mode') || 'auto').trim().toLowerCase();
+  const recommendedMode = inferBestViralMode(product);
+  const selectedMode: ViralMode =
+    rawMode === 'auto' ? recommendedMode : isValidViralMode(rawMode) ? rawMode : recommendedMode;
+
+  const shortCode = getProductShortCode(product);
+  const shareUrl = buildProductCodeUrl(product, config.siteUrl);
+  const whatsappUrl = buildWhatsAppShareUrl(product, config.siteUrl);
+  const galleryImages = extractProductGallery(product);
+  const kit = generateViralKit(product, selectedMode, config.siteUrl);
+
+  return c.json({
+    ok: true,
+    shortCode,
+    shareUrl,
+    whatsappUrl,
+    recommendedMode,
+    kit,
+    product: {
+      id: product.id,
+      slug: product.slug,
+      title: product.title,
+      priceClp: product.priceClp,
+      originalPriceClp: product.originalPriceClp,
+      discountPct: product.discountPct,
+      imageUrl: product.imageUrl,
+      galleryImages,
+    },
+  });
 });
 
 // Elimina en 1 clic todos los productos que no tienen un link de afiliado oficial (meli.la / /sec/ / /social/)
