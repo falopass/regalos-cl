@@ -73,8 +73,8 @@ app.notFound(async (c) => {
             type="search"
             name="q"
             enterkeyhint="search"
-            placeholder="LEGO, termo, skincare…"
-            aria-label="¿Qué regalo buscas?"
+            placeholder="Busca por regalo, marca o #código de video..."
+            aria-label="Busca por regalo, marca o código de video"
             class="h-11 w-full bg-transparent text-base font-semibold text-ink placeholder:font-medium placeholder:text-ink-300 focus:outline-none"
           />
           <button type="submit" class="btn btn-ink">

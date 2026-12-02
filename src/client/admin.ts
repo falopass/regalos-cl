@@ -1,5 +1,32 @@
 import './styles.css';
 
+const clpFmt = new Intl.NumberFormat('es-CL');
+
+function formatClpClient(clp: number): string {
+  return `$${clpFmt.format(Math.round(clp))}`;
+}
+
+async function copyClipboard(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = value;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {}
+    ta.remove();
+    return ok;
+  }
+}
+
 function showToast(message: string, isError = false) {
   const el = document.getElementById('admin-toast');
   if (!el) return;
@@ -590,6 +617,373 @@ function initAdmin() {
     } catch (e) {
       showToast((e as Error).message, true);
     }
+  });
+
+  initViralKitModal();
+}
+
+interface ViralBeatDto {
+  time: string;
+  visual: string;
+  voice: string;
+  sfx: string;
+}
+
+interface ViralKitResponseDto {
+  ok: boolean;
+  shortCode: string;
+  shareUrl: string;
+  whatsappUrl?: string;
+  recommendedMode: string;
+  kit: {
+    mode: string;
+    modeLabel: string;
+    shortCode: string;
+    shareUrl: string;
+    whatsappUrl: string;
+    hook: string;
+    scriptSegments: ViralBeatDto[];
+    script: string;
+    aiVideoPrompts: string[];
+    aiVideoPromptTitles: string[];
+    caption: string;
+    pinnedComment: string;
+  };
+  product: {
+    id: string;
+    slug?: string;
+    title: string;
+    priceClp: number;
+    originalPriceClp?: number | null;
+    discountPct?: number;
+    imageUrl: string | null;
+    galleryImages: string[];
+  };
+}
+
+function formatScriptForCopy(kit: ViralKitResponseDto['kit'], title: string): string {
+  const lines = [
+    `KIT VIRAL @loquieroyacl · #${kit.shortCode} · ${kit.modeLabel}`,
+    `PRODUCTO: ${title}`,
+    `LINK DIRECTO: ${kit.shareUrl}`,
+    '',
+    `HOOK (0-1.5s): ${kit.hook}`,
+    '',
+    'GUION 15 SEGUNDOS:',
+  ];
+  for (const beat of kit.scriptSegments || []) {
+    lines.push(`[${beat.time}]`);
+    lines.push(`[VISUAL] ${beat.visual}`);
+    lines.push(`[VOZ] ${beat.voice}`);
+    lines.push(`[SFX] ${beat.sfx}`);
+    lines.push('');
+  }
+  return lines.join('\n').trim();
+}
+
+function formatPromptsForCopy(prompts: string[], titles?: string[]): string {
+  return prompts
+    .map((p, idx) => {
+      const heading = titles?.[idx] || `SCENE ${idx + 1}`;
+      return `${heading}:\n${p}`;
+    })
+    .join('\n\n');
+}
+
+function initViralKitModal() {
+  const modal = document.getElementById('viral-kit-modal') as HTMLDialogElement | null;
+  if (!modal) return;
+
+  const thumbEl = modal.querySelector<HTMLImageElement>('[data-vk-thumb]');
+  const codeEl = modal.querySelector<HTMLElement>('[data-vk-code]');
+  const priceEl = modal.querySelector<HTMLElement>('[data-vk-price]');
+  const titleEl = modal.querySelector<HTMLElement>('[data-vk-title]');
+  const statusEl = modal.querySelector<HTMLElement>('[data-vk-status]');
+  const contentEl = modal.querySelector<HTMLElement>('[data-vk-content]');
+  const modeLabelEl = modal.querySelector<HTMLElement>('[data-vk-mode-label]');
+  const hookEl = modal.querySelector<HTMLElement>('[data-vk-hook]');
+  const scriptEl = modal.querySelector<HTMLElement>('[data-vk-script]');
+  const photosEl = modal.querySelector<HTMLElement>('[data-vk-photos]');
+  const photoCountEl = modal.querySelector<HTMLElement>('[data-vk-photo-count]');
+  const promptsEl = modal.querySelector<HTMLElement>('[data-vk-prompts]');
+  const captionEl = modal.querySelector<HTMLElement>('[data-vk-caption]');
+  const pinnedEl = modal.querySelector<HTMLElement>('[data-vk-pinned]');
+  const linkBtn = modal.querySelector<HTMLButtonElement>('[data-vk-copy-link-btn]');
+  const waLink = modal.querySelector<HTMLAnchorElement>('[data-vk-wa]');
+  const modeBtns = Array.from(modal.querySelectorAll<HTMLButtonElement>('[data-vk-mode]'));
+
+  const cache = new Map<string, ViralKitResponseDto>();
+  let currentProductId = '';
+  let currentData: ViralKitResponseDto | null = null;
+  let requestSeq = 0;
+
+  const setActiveModeButtons = (activeMode: string, recommendedMode: string) => {
+    modeBtns.forEach((btn) => {
+      const m = btn.dataset.vkMode || '';
+      const active = m === activeMode;
+      btn.classList.toggle('bg-zinc-950', active);
+      btn.classList.toggle('text-white', active);
+      btn.classList.toggle('border-zinc-950', active);
+      btn.classList.toggle('bg-white', !active);
+      btn.classList.toggle('text-zinc-800', !active);
+      btn.classList.toggle('border-zinc-300', !active);
+      const badge = btn.querySelector<HTMLElement>(`[data-vk-rec-badge="${m}"]`);
+      if (badge) badge.classList.toggle('hidden', m !== recommendedMode);
+    });
+  };
+
+  const renderKit = (data: ViralKitResponseDto) => {
+    currentData = data;
+    const { kit, product, shortCode, shareUrl, whatsappUrl, recommendedMode } = data;
+
+    if (codeEl) codeEl.textContent = `#${shortCode}`;
+    if (titleEl) titleEl.textContent = product.title;
+    if (priceEl) {
+      priceEl.textContent =
+        product.discountPct && product.discountPct > 0
+          ? `${formatClpClient(product.priceClp)} (-${product.discountPct}%)`
+          : formatClpClient(product.priceClp);
+    }
+    if (thumbEl) {
+      const src = product.imageUrl || product.galleryImages[0] || '';
+      if (src) {
+        thumbEl.src = src;
+        thumbEl.classList.remove('hidden');
+      } else {
+        thumbEl.classList.add('hidden');
+      }
+    }
+    if (linkBtn) linkBtn.textContent = `Copiar link /c/${shortCode}`;
+    if (waLink) {
+      waLink.href = whatsappUrl || `https://wa.me/?text=${encodeURIComponent(`Mira este producto: ${shareUrl}`)}`;
+    }
+
+    setActiveModeButtons(kit.mode, recommendedMode);
+
+    if (modeLabelEl) modeLabelEl.textContent = kit.modeLabel;
+    if (hookEl) hookEl.textContent = kit.hook;
+
+    if (scriptEl) {
+      scriptEl.innerHTML = '';
+      for (const beat of kit.scriptSegments || []) {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl border border-zinc-200 bg-white p-3.5 text-xs';
+
+        const header = document.createElement('div');
+        header.className = 'mb-2 inline-flex items-center rounded-md bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-300';
+        header.textContent = beat.time;
+        card.appendChild(header);
+
+        const rows: [string, string, string][] = [
+          ['VISUAL', beat.visual, 'text-sky-700'],
+          ['VOZ', beat.voice, 'text-zinc-950 font-semibold'],
+          ['SFX', beat.sfx, 'text-violet-700'],
+        ];
+        for (const [label, text, cls] of rows) {
+          const p = document.createElement('p');
+          p.className = 'mt-1.5 leading-relaxed text-zinc-700';
+          const tag = document.createElement('span');
+          tag.className = `mr-1.5 inline-block font-mono text-[10px] font-extrabold ${cls}`;
+          tag.textContent = `[${label}]`;
+          p.appendChild(tag);
+          p.appendChild(document.createTextNode(text));
+          card.appendChild(p);
+        }
+        scriptEl.appendChild(card);
+      }
+    }
+
+    if (photosEl) {
+      photosEl.innerHTML = '';
+      const imgs = product.galleryImages || [];
+      if (photoCountEl) photoCountEl.textContent = `${imgs.length} ${imgs.length === 1 ? 'foto' : 'fotos'}`;
+      if (imgs.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'text-xs text-zinc-500';
+        empty.textContent = 'Este producto aún no tiene fotos guardadas en R2.';
+        photosEl.appendChild(empty);
+      } else {
+        imgs.forEach((rawUrl, idx) => {
+          const absUrl = rawUrl.startsWith('http') ? rawUrl : `${window.location.origin}${rawUrl}`;
+          const wrap = document.createElement('div');
+          wrap.className = 'flex w-28 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white';
+
+          const a = document.createElement('a');
+          a.href = absUrl;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.title = `Abrir foto ${idx + 1} en tamaño completo`;
+          a.className = 'block aspect-square bg-white p-1.5 hover:bg-zinc-50';
+
+          const img = document.createElement('img');
+          img.src = rawUrl;
+          img.alt = `Foto ${idx + 1}`;
+          img.loading = 'lazy';
+          img.className = 'h-full w-full object-contain';
+          a.appendChild(img);
+
+          const foot = document.createElement('div');
+          foot.className = 'flex items-center justify-between gap-1 border-t border-zinc-100 bg-zinc-50 px-2 py-1 text-[10px] font-bold';
+
+          const openLbl = document.createElement('a');
+          openLbl.href = absUrl;
+          openLbl.target = '_blank';
+          openLbl.rel = 'noopener noreferrer';
+          openLbl.className = 'text-sky-700 hover:underline';
+          openLbl.textContent = `Foto ${idx + 1} ↗`;
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'text-zinc-600 hover:text-zinc-950';
+          copyBtn.textContent = 'URL';
+          copyBtn.addEventListener('click', async () => {
+            const ok = await copyClipboard(absUrl);
+            showToast(ok ? `URL de foto ${idx + 1} copiada` : 'No se pudo copiar', !ok);
+          });
+
+          foot.appendChild(openLbl);
+          foot.appendChild(copyBtn);
+          wrap.appendChild(a);
+          wrap.appendChild(foot);
+          photosEl.appendChild(wrap);
+        });
+      }
+    }
+
+    if (promptsEl) {
+      promptsEl.innerHTML = '';
+      (kit.aiVideoPrompts || []).forEach((promptText, idx) => {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl border border-violet-200 bg-violet-50/50 p-3.5 text-xs';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'font-mono text-[11px] font-extrabold uppercase text-violet-800';
+        lbl.textContent = kit.aiVideoPromptTitles?.[idx] || `Prompt ${idx + 1} · Image-to-Video (EN)`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] font-bold text-violet-900 hover:bg-violet-100';
+        btn.textContent = 'Copiar';
+        btn.addEventListener('click', async () => {
+          const ok = await copyClipboard(promptText);
+          showToast(ok ? `Prompt ${idx + 1} copiado` : 'No se pudo copiar', !ok);
+        });
+
+        top.appendChild(lbl);
+        top.appendChild(btn);
+
+        const body = document.createElement('p');
+        body.className = 'mt-1.5 font-mono text-[11.5px] leading-relaxed text-zinc-800';
+        body.textContent = promptText;
+
+        card.appendChild(top);
+        card.appendChild(body);
+        promptsEl.appendChild(card);
+      });
+    }
+
+    if (captionEl) captionEl.textContent = kit.caption;
+    if (pinnedEl) pinnedEl.textContent = kit.pinnedComment;
+
+    statusEl?.classList.add('hidden');
+    contentEl?.classList.remove('hidden');
+  };
+
+  const loadKit = async (productId: string, mode: string) => {
+    currentProductId = productId;
+    const key = `${productId}:${mode}`;
+    const cached = cache.get(key);
+    if (cached) {
+      renderKit(cached);
+      return;
+    }
+
+    const seq = ++requestSeq;
+    if (statusEl) {
+      statusEl.textContent = 'Generando Kit Viral @loquieroyacl...';
+      statusEl.classList.remove('hidden', 'border-red-200', 'bg-red-50', 'text-red-700');
+      statusEl.classList.add('border-zinc-200', 'bg-zinc-50', 'text-zinc-500');
+    }
+    contentEl?.classList.add('hidden');
+
+    try {
+      const data = (await apiJson(
+        `/api/admin/products/${encodeURIComponent(productId)}/viral-kit?mode=${encodeURIComponent(mode)}`
+      )) as ViralKitResponseDto;
+      if (seq !== requestSeq) return;
+      cache.set(key, data);
+      cache.set(`${productId}:${data.kit.mode}`, data);
+      renderKit(data);
+    } catch (e) {
+      if (seq !== requestSeq) return;
+      if (statusEl) {
+        statusEl.textContent = `Error: ${(e as Error).message}`;
+        statusEl.classList.remove('border-zinc-200', 'bg-zinc-50', 'text-zinc-500');
+        statusEl.classList.add('border-red-200', 'bg-red-50', 'text-red-700');
+      }
+    }
+  };
+
+  // Delegated click on any "Kit Viral" button across /admin pages
+  document.addEventListener('click', (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[data-open-viral-kit]');
+    if (!btn) return;
+    const productId = btn.dataset.openViralKit || '';
+    if (!productId) return;
+    if (!modal.open) modal.showModal();
+    void loadKit(productId, 'auto');
+  });
+
+  // Switch viral mode inside modal
+  modeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.vkMode || 'auto';
+      if (!currentProductId) return;
+      void loadKit(currentProductId, mode);
+    });
+  });
+
+  // 1-click copy buttons inside modal
+  modal.addEventListener('click', async (ev) => {
+    const target = ev.target as HTMLElement | null;
+    if (!target) return;
+
+    if (target === modal || target.closest('[data-vk-close]')) {
+      modal.close();
+      return;
+    }
+
+    const copyAction = target.closest<HTMLElement>('[data-vk-copy]')?.dataset.vkCopy;
+    if (!copyAction || !currentData) return;
+
+    let value = '';
+    let msg = 'Copiado al portapapeles';
+    if (copyAction === 'hook') {
+      value = currentData.kit.hook;
+      msg = 'Hook copiado';
+    } else if (copyAction === 'script') {
+      value = formatScriptForCopy(currentData.kit, currentData.product.title);
+      msg = 'Guion de 15s copiado';
+    } else if (copyAction === 'prompts') {
+      value = formatPromptsForCopy(currentData.kit.aiVideoPrompts || [], currentData.kit.aiVideoPromptTitles);
+      msg = '3 prompts IA copiados';
+    } else if (copyAction === 'caption') {
+      value = currentData.kit.caption;
+      msg = 'Caption copiado';
+    } else if (copyAction === 'pinned') {
+      value = currentData.kit.pinnedComment;
+      msg = 'Comentario fijado copiado';
+    } else if (copyAction === 'link') {
+      value = currentData.shareUrl;
+      msg = `Link ${currentData.shareUrl} copiado`;
+    }
+
+    if (!value) return;
+    const ok = await copyClipboard(value);
+    showToast(ok ? msg : 'No se pudo copiar al portapapeles', !ok);
   });
 }
 

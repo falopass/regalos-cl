@@ -96,14 +96,14 @@ export function GiftFinder({
       <div class="mt-5 flex flex-col gap-4 border-t-2 border-dashed border-ink/10 pt-4 lg:flex-row lg:items-center">
         <div class="flex flex-1 flex-wrap items-center gap-x-5 gap-y-3">
           <label class="relative block min-w-[13rem] flex-1">
-            <span class="sr-only">Palabra clave</span>
+            <span class="sr-only">Busca por regalo, marca o código de video</span>
             <Icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <input
               type="search"
               name="q"
               value={q}
               enterkeyhint="search"
-              placeholder="Palabra clave (LEGO, termo…)"
+              placeholder="Busca por regalo, marca o #código de video..."
               class="h-11 w-full rounded-xl border-2 border-ink/15 bg-white pl-9 pr-3 text-sm font-semibold text-ink placeholder:font-medium placeholder:text-ink-300 focus:border-ink focus:outline-none"
             />
           </label>
@@ -123,6 +123,7 @@ export function GiftFinder({
           <Icon name="arrowRight" class="h-5 w-5" strokeWidth={2.4} />
         </button>
       </div>
+      <div data-finder-code-match hidden class="mt-3 rounded-2xl border-2 border-ink bg-sun-50 p-3 shadow-pop-xs"></div>
     </form>
   );
 }

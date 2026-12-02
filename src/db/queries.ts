@@ -16,6 +16,7 @@ import {
 } from './schema';
 import type { MlTrendEntry } from '../../packages/scraper/src/parser';
 import { BUDGET_TIERS } from './taxonomy';
+import { getProductShortCode, matchesProductShortCode, normalizeShortCodeQuery } from '../lib/viral-kit';
 import type { Env, SiteConfig } from '../types';
 
 export function getDb(env: Env) {
@@ -130,14 +131,22 @@ export async function queryPublishedProducts(env: Env, filter: ProductFilter = {
       )!
     );
   }
+  let codeMatchIds: string[] = [];
   if (filter.q && filter.q.trim()) {
-    const pattern = `%${filter.q.trim().toLowerCase()}%`;
+    const trimmedQ = filter.q.trim();
+    const normalizedCode = normalizeShortCodeQuery(trimmedQ);
+    if (normalizedCode) {
+      codeMatchIds = await findPublishedProductIdsByShortCode(env, normalizedCode);
+    }
+    const pattern = `%${trimmedQ.toLowerCase()}%`;
+    const textMatch = or(
+      sql`lower(${products.title}) LIKE ${pattern}`,
+      sql`lower(${products.shortPitch}) LIKE ${pattern}`,
+      sql`lower(coalesce(${products.mlCategory}, '')) LIKE ${pattern}`,
+      sql`lower(coalesce(${products.mlItemId}, '')) LIKE ${pattern}`
+    )!;
     conditions.push(
-      or(
-        sql`lower(${products.title}) LIKE ${pattern}`,
-        sql`lower(${products.shortPitch}) LIKE ${pattern}`,
-        sql`lower(coalesce(${products.mlCategory}, '')) LIKE ${pattern}`
-      )!
+      codeMatchIds.length > 0 ? or(inArray(products.id, codeMatchIds), textMatch)! : textMatch
     );
   }
 
@@ -188,13 +197,54 @@ export async function queryPublishedProducts(env: Env, filter: ProductFilter = {
       break;
   }
 
-  return db
+  const rows = await db
     .select()
     .from(products)
     .where(and(...conditions))
     .orderBy(...orderClause)
     .limit(filter.limit ?? 60)
     .offset(filter.offset ?? 0);
+
+  if (codeMatchIds.length > 0 && rows.length > 1) {
+    const matchedSet = new Set(codeMatchIds);
+    rows.sort((a, b) => Number(matchedSet.has(b.id)) - Number(matchedSet.has(a.id)));
+  }
+
+  return rows;
+}
+
+export async function findPublishedProductIdsByShortCode(env: Env, rawCode: string): Promise<string[]> {
+  const clean = (normalizeShortCodeQuery(rawCode) || rawCode.replace(/^#/, '').trim()).trim();
+  if (!clean || !/^\d{1,6}$/.test(clean)) return [];
+
+  const res = await env.DB.prepare(
+    `SELECT id, ml_item_id, slug FROM products WHERE status = 'published'`
+  ).all<{ id: string; ml_item_id: string | null; slug: string }>();
+
+  const exact: string[] = [];
+  const fuzzy: string[] = [];
+  for (const row of res.results || []) {
+    const candidate = { id: row.id, mlItemId: row.ml_item_id, slug: row.slug };
+    const code = getProductShortCode(candidate);
+    if (code === clean) {
+      exact.push(row.id);
+    } else if (matchesProductShortCode(candidate, clean)) {
+      fuzzy.push(row.id);
+    }
+  }
+  return exact.length > 0 ? [...exact, ...fuzzy] : fuzzy;
+}
+
+export async function findPublishedProductByShortCode(env: Env, rawCode: string): Promise<ProductRow | null> {
+  const ids = await findPublishedProductIdsByShortCode(env, rawCode);
+  if (ids.length === 0) return null;
+  const db = getDb(env);
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.status, 'published'), eq(products.id, ids[0])))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 export async function getBudgetCounts(env: Env): Promise<Record<string, number>> {
@@ -393,7 +443,7 @@ export async function getAnalyticsSummary(env: Env, days = 7) {
       .bind(sinceIso)
       .all<{ source: string; views: number; clicks: number }>(),
     env.DB.prepare(
-      `SELECT p.id, p.title, p.slug, p.price_clp, p.commission_tier, COUNT(e.id) AS clicks
+      `SELECT p.id, p.ml_item_id, p.title, p.slug, p.price_clp, p.commission_tier, COUNT(e.id) AS clicks
        FROM click_events e
        INNER JOIN products p ON p.id = e.product_id
        WHERE e.event_type = 'click' AND datetime(e.created_at) >= datetime(?)
@@ -402,7 +452,7 @@ export async function getAnalyticsSummary(env: Env, days = 7) {
        LIMIT 10`
     )
       .bind(sinceIso)
-      .all<{ id: string; title: string; slug: string; price_clp: number; commission_tier: number; clicks: number }>(),
+      .all<{ id: string; ml_item_id: string | null; title: string; slug: string; price_clp: number; commission_tier: number; clicks: number }>(),
     env.DB.prepare(
       `SELECT video_slug,
          SUM(CASE WHEN event_type = 'view' THEN 1 ELSE 0 END) AS views,

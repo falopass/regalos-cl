@@ -7,6 +7,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { Breadcrumbs, Carousel, platformLabel, SectionHeader, VideoCard, videoGradient } from '../components/ui';
 import { budgetVisual, TONES, type Tone } from '../components/theme';
 import {
+  findPublishedProductByShortCode,
   getCatalogStats,
   getPublishedVideoCollections,
   getSiteConfig,
@@ -20,7 +21,7 @@ import type { Env } from '../types';
 
 export const socialRoutes = new Hono<{ Bindings: Env }>();
 
-// Quick redirect from the video code search (#01, 01 or slug)
+// Quick redirect from the video code search (#01, #9185, 9185 or slug)
 socialRoutes.get('/ir-video', async (c) => {
   const raw = (c.req.query('code') || '').replace(/^#/, '').trim();
   if (!raw) return c.redirect('/links');
@@ -28,7 +29,11 @@ socialRoutes.get('/ir-video', async (c) => {
   if (found) {
     return c.redirect(`/v/${found.collection.slug}`);
   }
-  return c.redirect(`/buscar?q=${encodeURIComponent(raw)}`);
+  const product = await findPublishedProductByShortCode(c.env, raw);
+  if (product) {
+    return c.redirect(`/producto/${product.slug}`);
+  }
+  return c.redirect(`/buscar?q=${encodeURIComponent(`#${raw}`)}`);
 });
 
 function BioLink({
@@ -137,7 +142,7 @@ socialRoutes.get('/links', async (c) => {
                 inputmode="numeric"
                 autocomplete="off"
                 enterkeyhint="go"
-                placeholder="Escribe el código, ej: 01"
+                placeholder="Escribe el código, ej: #9185 o 01"
                 aria-label="Código del video"
                 class="w-full bg-transparent text-base font-bold text-white placeholder:font-semibold placeholder:text-ink-400 focus:outline-none"
               />
