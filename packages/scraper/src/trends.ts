@@ -1841,20 +1841,23 @@ export function recoverTrendId(id: string, publicUrl: string, notes?: string | n
   }
   if (listing.origin !== 'https://listado.mercadolibre.cl') return null;
   const current = listing.origin + listing.pathname.replace(/\/$/, '');
-  const matches = new Set<string>();
+  const exact = new Set<string>();
+  const variants = new Set<string>();
   for (const query of batch.split(', ')) {
     const compact = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '').toUpperCase() || 'ITEM';
     if (id === 'TREND' + compact.slice(0, 22) && buildMlListadoUrl(query) === current) {
-      matches.add(stableTrendItemId(query));
+      exact.add(stableTrendItemId(query));
     }
     // V2/V3 used the retail title as the listing slug.
     for (const variant of [1, 2]) {
       if (id === 'TREND' + compact.slice(0, 19) + 'V' + (variant + 1)) {
-        matches.add(stableTrendItemId(query, variant));
+        variants.add(stableTrendItemId(query, variant));
       }
     }
   }
+  // A model name can itself end in V2/V3. Prefer ID + URL over a suffix alone.
+  const matches = exact.size ? exact : variants;
   return matches.size === 1 ? [...matches][0] : null;
 }
 
