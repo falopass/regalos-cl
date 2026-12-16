@@ -40,7 +40,7 @@ const DEFAULT_SCRAPER_TARGETS = [
 
 export async function getSiteConfig(env: Env): Promise<SiteConfig> {
   const db = getDb(env);
-  const rows = await db.select().from(siteSettings).where(sql`${siteSettings.key} NOT LIKE 'code:%'`);
+  const rows = await db.select().from(siteSettings).where(sql`instr(${siteSettings.key}, ':') = 0`);
   const map = new Map(rows.map((r) => [r.key, r.value]));
 
   let scraperTargets = DEFAULT_SCRAPER_TARGETS;
@@ -207,6 +207,12 @@ export async function queryPublishedProducts(env: Env, filter: ProductFilter = {
   }
 
   return rows;
+}
+
+export async function listingTitleFor(env: Env, product: ProductRow): Promise<string> {
+  const title = await env.DB.prepare('SELECT value FROM site_settings WHERE key = ?')
+    .bind('ml-title:' + product.id).first<string>('value');
+  return title || product.title;
 }
 
 export async function findPublishedProductIdsByShortCode(env: Env, rawCode: string): Promise<string[]> {

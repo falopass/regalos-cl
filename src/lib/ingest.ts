@@ -9,7 +9,7 @@ import {
   extractYouTubeId,
   isEligibleAffiliateReputation,
 } from '../../packages/scraper/src/parser';
-import { getDb, syncProductTaxonomy } from '../db/queries';
+import { getDb, listingTitleFor, syncProductTaxonomy } from '../db/queries';
 import { products, scrapeRuns } from '../db/schema';
 import { isValidMlHost, isVerifiedAffiliateUrl } from './affiliate';
 import { mirrorProductMediaToR2 } from './media-mirror';
@@ -112,6 +112,13 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       continue;
     }
     const candidate = mlItemId.startsWith('TREND');
+    if (candidate && await env.DB.prepare(
+      'SELECT 1 FROM site_settings s JOIN products p ON p.id = s.value WHERE s.key = ?'
+    ).bind('trend:' + mlItemId).first()) {
+      rejected++;
+      rejectedReasons.push(`Tendencia ya vinculada: ${mlItemId}`);
+      continue;
+    }
     if (!mlItemId || !isValidMlHost(raw.publicMlUrl) || (!candidate && extractMlItemId(new URL(raw.publicMlUrl).pathname) !== mlItemId)) {
       rejected++;
       rejectedReasons.push(`Sin ID válido: ${raw.title.slice(0, 40)}`);
@@ -138,7 +145,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       rejectedReasons.push(`Tendencia ya publicada manualmente: ${mlItemId}`);
       continue;
     }
-    if (existing && (existing.status === 'archived' || (!candidate && !sameProductTitle(existing.title, raw.title)))) {
+    if (existing && (existing.status === 'archived' || (!candidate && !sameProductTitle(await listingTitleFor(env, existing), raw.title)))) {
       rejected++;
       rejectedReasons.push(`Archivado o variante distinta: ${mlItemId}`);
       continue;
@@ -188,7 +195,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       await db
         .update(products)
         .set({
-          title: existing.source === 'manual' ? existing.title : raw.title,
+          title: !candidate || existing.source === 'manual' ? existing.title : raw.title,
           shortPitch: raw.shortPitch?.trim() || existing.shortPitch,
           watchOut: raw.watchOut?.trim() || existing.watchOut,
           publicMlUrl: raw.publicMlUrl || existing.publicMlUrl,
@@ -234,7 +241,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       raw.shortPitch?.trim() ||
       'Consulta los detalles de esta publicación en Mercado Libre Chile.';
 
-    await db.insert(products).values({
+    const inserted = await db.insert(products).values({
       id,
       mlItemId,
       slug,
@@ -273,7 +280,12 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       lastCheckedAt: checkedAt,
       createdAt: nowIso,
       updatedAt: nowIso,
-    });
+    }).onConflictDoNothing().returning({ id: products.id });
+    if (!inserted.length) {
+      rejected++;
+      rejectedReasons.push(`Ficha o slug duplicado: ${mlItemId}`);
+      continue;
+    }
 
     await syncProductTaxonomy(env, id, occasions, audiences);
     queued++;

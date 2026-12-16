@@ -684,11 +684,14 @@ adminUiRoutes.get('/', async (c) => {
 adminUiRoutes.get('/afiliados', async (c) => {
   const filter = c.req.query('filter') || 'missing'; // missing | ready | listado | all
   const db = getDb(c.env);
-  const [config, allRows, pendingCount] = await Promise.all([
+  const [config, allRows, pendingCount, titles] = await Promise.all([
     getSiteConfig(c.env),
     db.select().from(products).orderBy(desc(products.trendScore), desc(products.updatedAt)).limit(500),
     getPendingCount(c.env),
+    c.env.DB.prepare("SELECT substr(key, 10) AS id, value FROM site_settings WHERE key LIKE 'ml-title:%' AND value <> ''")
+      .all<{ id: string; value: string }>(),
   ]);
+  const listingTitles = new Map(titles.results.map(row => [row.id, row.value]));
 
   let official = 0;
   let tagged = 0;
@@ -1086,6 +1089,12 @@ adminUiRoutes.get('/afiliados', async (c) => {
                       value={item.publicMlUrl}
                       class="mt-0.5 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 font-mono text-[11px]"
                     />
+                    <label class="mt-2 block text-xs text-zinc-600">
+                      Título exacto en ML si difiere del título público
+                      <input data-aff-title type="text" maxlength={220}
+                        placeholder={listingTitles.get(item.id) || item.title}
+                        class="mt-1 w-full rounded-lg border border-zinc-200 px-2 py-1.5" />
+                    </label>
                   </div>
                   <div>
                     <label class="text-[10px] font-bold uppercase text-zinc-500">Tu link referido ML (/sec/... o meli.la/...)</label>

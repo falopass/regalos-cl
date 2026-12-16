@@ -5,6 +5,7 @@ import {
   getAnalyticsSummary,
   getDb,
   getMarketTrends,
+  listingTitleFor,
   getSiteConfig,
   syncProductTaxonomy,
   updateSiteSettings,
@@ -165,7 +166,9 @@ adminApiRoutes.post('/trends/scrape', async (c) => {
 
     let existingMlItemIds: Set<string> | undefined;
     if (body?.skipExisting !== false) {
-      const existingRows = await c.env.DB.prepare(`SELECT ml_item_id FROM products WHERE ml_item_id IS NOT NULL`).all<{
+      const existingRows = await c.env.DB.prepare(`SELECT ml_item_id FROM products WHERE ml_item_id IS NOT NULL
+        UNION ALL SELECT substr(s.key, 7) FROM site_settings s JOIN products p ON p.id = s.value
+        WHERE s.key LIKE 'trend:%'`).all<{
         ml_item_id: string;
       }>();
       existingMlItemIds = new Set((existingRows.results || []).map((r) => String(r.ml_item_id).toUpperCase()));
@@ -312,7 +315,7 @@ adminApiRoutes.post('/prices', async (c) => {
     return c.json({ ok: false, error: 'Ficha no apta para el catálogo' }, 400);
   }
   const [product] = await getDb(c.env).select().from(products).where(eq(products.id, item.id)).limit(1);
-  if (!product || mlId !== product.mlItemId || !sameProductTitle(item.title, product.title)) {
+  if (!product || mlId !== product.mlItemId || !sameProductTitle(item.title, await listingTitleFor(c.env, product))) {
     return c.json({ ok: false, error: 'Cambió la publicación o variante. Revisión manual.' }, 409);
   }
   const original = item.originalPriceClp && item.originalPriceClp > item.priceClp ? item.originalPriceClp : null;
@@ -339,6 +342,7 @@ const BulkAffiliateUpdateSchema = z.object({
         publicMlUrl: z.string().url().optional().or(z.literal('')),
         mlItemId: z.string().min(5).max(40).optional(),
         listingTitle: z.string().trim().min(3).max(220).optional(),
+        confirmedTitle: z.string().trim().min(3).max(220).optional(),
         shortPitch: z.string().max(450).optional(),
         priceClp: z.number().int().positive().optional(),
         originalPriceClp: z.number().int().positive().optional(),
@@ -350,16 +354,20 @@ const BulkAffiliateUpdateSchema = z.object({
     .max(100),
 });
 
-async function saveListingChange(db: ReturnType<typeof getDb>, existing: ProductRow, patch: Partial<ProductRow>) {
+async function saveListingChange(db: ReturnType<typeof getDb>, existing: ProductRow, patch: Partial<ProductRow>, confirmedTitle?: string) {
   const url = patch.publicMlUrl;
   const nextId = url && isEligibleProductUrlForLinkbuilder(url) ? extractMlItemId(new URL(url).pathname) : null;
   if (url && url !== existing.publicMlUrl && !nextId) return 'Se necesita una ficha individual de Mercado Libre';
-  if (nextId && nextId !== existing.mlItemId) {
+  if (confirmedTitle && (!nextId || confirmedTitle.length < 3 || confirmedTitle.length > 220 || isHouseholdStaple(confirmedTitle))) {
+    return 'Confirma el título exacto y la ficha individual de Mercado Libre';
+  }
+  if (nextId && (nextId !== existing.mlItemId || !isEligibleProductUrlForLinkbuilder(existing.publicMlUrl))) {
     const [owner] = await db.select({ id: products.id }).from(products).where(eq(products.mlItemId, nextId)).limit(1);
-    if (owner) return 'La ficha ya pertenece a otro producto';
-    if (existing.affiliateUrl && (!patch.affiliateUrl || patch.affiliateUrl === existing.affiliateUrl)) {
+    if (owner && owner.id !== existing.id) return 'La ficha ya pertenece a otro producto';
+    if (isVerifiedAffiliateUrl(existing.affiliateUrl) && (!isVerifiedAffiliateUrl(patch.affiliateUrl) || patch.affiliateUrl === existing.affiliateUrl)) {
       return 'Indica el referido de la nueva ficha';
     }
+    if (!isVerifiedAffiliateUrl(patch.affiliateUrl)) patch.affiliateUrl = null;
     patch.mlItemId = nextId;
     if (!patch.lastCheckedAt || patch.lastCheckedAt === existing.lastCheckedAt) {
       patch.lastCheckedAt = '';
@@ -369,15 +377,26 @@ async function saveListingChange(db: ReturnType<typeof getDb>, existing: Product
       patch.discountPct = 0;
     }
   }
-  const update = db.update(products).set(patch).where(eq(products.id, existing.id));
+  const updatedAt = new Date().toISOString();
+  const aliases = [];
   if (patch.mlItemId && getProductShortCode(existing) !== getProductShortCode({ ...existing, ...patch })) {
-    // Keep previously shared /c/ links working in the same transaction as the ID change.
-    await db.batch([db.insert(siteSettings).values({
-      key: 'code:' + getProductShortCode(existing), value: existing.id, updatedAt: new Date().toISOString(),
-    }).onConflictDoNothing(), update]);
-  } else {
-    await update;
+    aliases.push(db.insert(siteSettings).values({
+      key: 'code:' + getProductShortCode(existing), value: existing.id, updatedAt,
+    }).onConflictDoNothing());
   }
+  if (patch.mlItemId && existing.mlItemId?.startsWith('TREND')) {
+    aliases.push(db.insert(siteSettings).values({
+      key: 'trend:' + existing.mlItemId, value: existing.id, updatedAt,
+    }).onConflictDoUpdate({ target: siteSettings.key, set: { value: existing.id, updatedAt } }));
+  }
+  if (confirmedTitle || patch.mlItemId) {
+    const value = confirmedTitle || '';
+    aliases.push(db.insert(siteSettings).values({ key: 'ml-title:' + existing.id, value, updatedAt })
+      .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedAt } }));
+  }
+  const update = db.update(products).set(patch).where(eq(products.id, existing.id));
+  if (aliases.length) await db.batch([update, ...aliases]);
+  else await update;
   return null;
 }
 
@@ -425,7 +444,7 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
     }
 
     const patch: Partial<ProductRow> = { updatedAt: nowIso };
-    const matchingTitle = !!entry.listingTitle && sameProductTitle(existing.title, entry.listingTitle);
+    const matchingTitle = !!entry.listingTitle && sameProductTitle(await listingTitleFor(c.env, existing), entry.listingTitle);
     if (cleanPub) {
       patch.publicMlUrl = cleanPub;
       const extractedId = extractMlItemId(new URL(cleanPub).pathname);
@@ -461,7 +480,7 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
       patch.commissionTier = entry.commissionTier;
     }
 
-    const error = await saveListingChange(db, existing, patch);
+    const error = await saveListingChange(db, existing, patch, admin && !entry.mlItemId && !entry.priceClp ? entry.confirmedTitle : undefined);
     if (error) {
       errors.push(`${entry.id}: ${error}`);
       continue;
@@ -648,7 +667,7 @@ adminApiRoutes.post('/affiliates/inspect-link', async (c) => {
 // Actualización rápida de links de un producto individual desde /admin/productos o /admin/afiliados
 adminApiRoutes.patch('/products/:id/links', async (c) => {
   const id = c.req.param('id');
-  const body = (await c.req.json().catch(() => null)) as { affiliateUrl?: string; publicMlUrl?: string } | null;
+  const body = (await c.req.json().catch(() => null)) as { affiliateUrl?: string; publicMlUrl?: string; confirmedTitle?: string } | null;
   const cleanAff = typeof body?.affiliateUrl === 'string' ? body.affiliateUrl.trim() : '';
   const cleanPub = typeof body?.publicMlUrl === 'string' ? body.publicMlUrl.trim() : '';
 
@@ -683,10 +702,12 @@ adminApiRoutes.patch('/products/:id/links', async (c) => {
   }
   if (cleanPub) patch.publicMlUrl = cleanPub;
 
-  const error = await saveListingChange(db, existing, patch);
+  const error = await saveListingChange(db, existing, patch, typeof body?.confirmedTitle === 'string' ? body.confirmedTitle.trim() : undefined);
   if (error) return c.json({ ok: false, error }, 409);
   await c.env.CACHE.delete('home:snapshot').catch(() => {});
-  return c.json({ ok: true, id, affiliateKind: cleanAff ? classifyAffiliateUrl(cleanAff) : classifyAffiliateUrl(existing.affiliateUrl) });
+  return c.json({ ok: true, id, affiliateKind: classifyAffiliateUrl(
+    patch.affiliateUrl === undefined ? existing.affiliateUrl : patch.affiliateUrl
+  ) });
 });
 
 adminApiRoutes.get('/analytics', async (c) => {

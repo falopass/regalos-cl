@@ -272,10 +272,12 @@ function initAdmin() {
         const affiliateUrl = row.querySelector<HTMLInputElement>('[data-aff-url]')?.value.trim() || '';
         const publicMlUrl = row.querySelector<HTMLInputElement>('[data-aff-public]')?.value.trim() || '';
         const originalPub = row.dataset.publicUrl || '';
+        const confirmedTitle = row.querySelector<HTMLInputElement>('[data-aff-title]')?.value.trim() || undefined;
         return {
           id,
+          confirmedTitle,
           affiliateUrl: affiliateUrl || undefined,
-          publicMlUrl: publicMlUrl && publicMlUrl !== originalPub ? publicMlUrl : undefined,
+          publicMlUrl: publicMlUrl && (confirmedTitle || publicMlUrl !== originalPub) ? publicMlUrl : undefined,
         };
       })
       .filter((x) => x.id && (x.affiliateUrl || x.publicMlUrl));
@@ -318,7 +320,8 @@ function initAdmin() {
       try {
         await apiJson(`/api/admin/products/${id}/links`, {
           method: 'PATCH',
-          body: JSON.stringify({ affiliateUrl, publicMlUrl }),
+          body: JSON.stringify({ affiliateUrl, publicMlUrl,
+            confirmedTitle: row.querySelector<HTMLInputElement>('[data-aff-title]')?.value.trim() || undefined }),
         });
         showToast('Link referido guardado.');
         setTimeout(() => window.location.reload(), 700);
