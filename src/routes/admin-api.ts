@@ -34,7 +34,7 @@ import {
   type ViralMode,
 } from '../lib/viral-kit';
 import { estimateCommissionTier, extractMlItemId, extractYouTubeId, isHouseholdStaple, sameProductTitle } from '../../packages/scraper/src/parser';
-import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, recoverTrendId, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
+import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
 import type { Env } from '../types';
 
 export const adminApiRoutes = new Hono<{ Bindings: Env }>();
@@ -396,9 +396,8 @@ async function saveListingChange(db: ReturnType<typeof getDb>, existing: Product
     }).onConflictDoNothing());
   }
   if (patch.mlItemId && existing.mlItemId?.startsWith('TREND')) {
-    const origin = recoverTrendId(existing.mlItemId, existing.publicMlUrl, existing.title);
     aliases.push(db.insert(siteSettings).values({
-      key: 'trend:' + (origin || existing.mlItemId), value: existing.id, updatedAt,
+      key: 'trend:' + existing.mlItemId, value: existing.id, updatedAt,
     }).onConflictDoUpdate({ target: siteSettings.key, set: { value: existing.id, updatedAt } }));
   }
   if (confirmedTitle || patch.mlItemId) {

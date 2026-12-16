@@ -95,15 +95,21 @@ function normalizeVideoFields(raw: z.infer<typeof ScrapedItemSchema>) {
 
 export async function knownTrendIds(env: Env, includeCurrent = true): Promise<Set<string>> {
   const { results } = await env.DB.prepare(
-    `SELECT ml_item_id AS origin, public_ml_url, title FROM products
-       WHERE ml_item_id LIKE 'TREND%' AND (? = 1 OR ml_item_id NOT LIKE 'TREND2-%')
-     UNION ALL
-     SELECT substr(s.key, 7), p.public_ml_url, p.title FROM site_settings s
-       JOIN products p ON p.id = s.value WHERE s.key LIKE 'trend:%'`
-  ).bind(includeCurrent ? 1 : 0).all<{ origin: string; public_ml_url: string; title: string }>();
+    `WITH origins AS (
+       SELECT id, ml_item_id AS origin FROM products
+         WHERE ml_item_id LIKE 'TREND%' AND (? = 1 OR ml_item_id NOT LIKE 'TREND2-%')
+       UNION ALL
+       SELECT value, substr(key, 7) FROM site_settings WHERE key LIKE 'trend:%'
+     )
+     SELECT o.origin, CASE WHEN COUNT(r.id) = 1 THEN MAX(r.notes) END AS notes
+     FROM origins o JOIN products p ON p.id = o.id
+     LEFT JOIN scrape_runs r ON o.origin NOT LIKE 'TREND2-%' AND r.created_at = p.created_at
+       AND r.source = p.source AND p.source = 'trends_scraper'
+     GROUP BY o.id, o.origin`
+  ).bind(includeCurrent ? 1 : 0).all<{ origin: string; notes: string | null }>();
   const ids = new Set<string>();
   for (const row of results) {
-    const id = recoverTrendId(row.origin.toUpperCase(), row.public_ml_url, row.title);
+    const id = recoverTrendId(row.origin.toUpperCase(), row.notes);
     if (id) ids.add(id);
   }
   return ids;
@@ -123,16 +129,21 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
   let linkedOrLegacy: Set<string> | undefined;
 
   for (const raw of payload.items) {
-    const mlItemId = (raw.mlItemId || extractMlItemId(raw.publicMlUrl) || '').toUpperCase();
+    const inputId = (raw.mlItemId || extractMlItemId(raw.publicMlUrl) || '').toUpperCase();
     if (isHouseholdStaple(raw.title)) {
       rejected++;
       rejectedReasons.push(`Consumo cotidiano: ${raw.title.slice(0, 60)}`);
       continue;
     }
-    const candidate = mlItemId.startsWith('TREND');
-    const trendId = candidate ? recoverTrendId(mlItemId, raw.publicMlUrl, raw.title) : null;
-    if (trendId) linkedOrLegacy ??= await knownTrendIds(env, false);
-    if (trendId && linkedOrLegacy?.has(trendId)) {
+    const candidate = inputId.startsWith('TREND');
+    const mlItemId = candidate ? recoverTrendId(inputId, payload.notes) : inputId;
+    if (candidate && !mlItemId) {
+      rejected++;
+      rejectedReasons.push(`Identificador antiguo ambiguo. Repite la búsqueda con el scraper actualizado: ${inputId}`);
+      continue;
+    }
+    if (candidate) linkedOrLegacy ??= await knownTrendIds(env, false);
+    if (mlItemId && linkedOrLegacy?.has(mlItemId)) {
       rejected++;
       rejectedReasons.push(`Tendencia anterior o vinculada: ${mlItemId}`);
       continue;
