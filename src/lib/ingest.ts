@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   isHouseholdStaple,
   sameProductTitle,
@@ -192,7 +192,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
             ? 'published'
             : existing.status;
 
-      await db
+      const result = await db
         .update(products)
         .set({
           title: !candidate || existing.source === 'manual' ? existing.title : raw.title,
@@ -225,7 +225,13 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
           lastCheckedAt: checkedAt,
           updatedAt: nowIso,
         })
-        .where(eq(products.id, existing.id));
+        .where(and(eq(products.id, existing.id), eq(products.updatedAt, existing.updatedAt)))
+        .returning({ id: products.id });
+      if (!result.length) {
+        rejected++;
+        rejectedReasons.push(`Ficha modificada durante la ingesta: ${mlItemId}`);
+        continue;
+      }
       updated++;
       continue;
     }

@@ -1804,11 +1804,14 @@ export function stableTrendItemId(keyword: string, variantIndex = 0): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '')
-    .slice(0, variantIndex > 0 ? 19 : 22)
-    .toUpperCase();
-  const suffix = variantIndex > 0 ? `V${variantIndex + 1}` : '';
-  return `TREND${clean || 'ITEM'}${suffix}`;
+    .trim()
+    .replace(/\s+/g, ' ');
+  // Versioned FNV-1a over the entire query and variant. Legacy truncated IDs cannot prove a match.
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(`${clean}\0${variantIndex}`)) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  }
+  return 'TREND2-' + hash.toString(16).toUpperCase().padStart(16, '0');
 }
 
 function buildMlListadoUrl(keyword: string): string {

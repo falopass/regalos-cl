@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import {
   getAnalyticsSummary,
   getDb,
@@ -315,7 +315,8 @@ adminApiRoutes.post('/prices', async (c) => {
     return c.json({ ok: false, error: 'Ficha no apta para el catálogo' }, 400);
   }
   const [product] = await getDb(c.env).select().from(products).where(eq(products.id, item.id)).limit(1);
-  if (!product || mlId !== product.mlItemId || !sameProductTitle(item.title, await listingTitleFor(c.env, product))) {
+  const checkedTitle = product && await listingTitleFor(c.env, product);
+  if (!product || !checkedTitle || mlId !== product.mlItemId || !sameProductTitle(item.title, checkedTitle)) {
     return c.json({ ok: false, error: 'Cambió la publicación o variante. Revisión manual.' }, 409);
   }
   const original = item.originalPriceClp && item.originalPriceClp > item.priceClp ? item.originalPriceClp : null;
@@ -325,9 +326,10 @@ adminApiRoutes.post('/prices', async (c) => {
   const result = await c.env.DB.prepare(
     `UPDATE products SET price_clp = ?, original_price_clp = ?, discount_pct = ?, is_deal = ?,
       deal_expires_at = ?, last_checked_at = ?, updated_at = ?
-     WHERE id = ? AND status = 'published' AND ml_item_id = ? AND title = ? AND last_checked_at = ?`
+     WHERE id = ? AND status = 'published' AND ml_item_id = ? AND last_checked_at = ?
+       AND COALESCE(NULLIF((SELECT value FROM site_settings WHERE key = 'ml-title:' || products.id), ''), products.title) = ?`
   ).bind(item.priceClp, original, discount, expires ? 1 : 0, expires, now.toISOString(), now.toISOString(),
-    item.id, mlId, product.title, item.lastCheckedAt).run();
+    item.id, mlId, item.lastCheckedAt, checkedTitle).run();
   if (!result.meta.changes) return c.json({ ok: false, error: 'Ficha actualizada durante la revisión' }, 409);
   return c.json({ ok: true });
 });
@@ -361,21 +363,35 @@ async function saveListingChange(db: ReturnType<typeof getDb>, existing: Product
   if (confirmedTitle && (!nextId || confirmedTitle.length < 3 || confirmedTitle.length > 220 || isHouseholdStaple(confirmedTitle))) {
     return 'Confirma el título exacto y la ficha individual de Mercado Libre';
   }
+  let invalidatePrice = false;
+  if (confirmedTitle) {
+    const [saved] = await db.select({ value: siteSettings.value }).from(siteSettings)
+      .where(eq(siteSettings.key, 'ml-title:' + existing.id)).limit(1);
+    invalidatePrice = !sameProductTitle(confirmedTitle, saved?.value || existing.title);
+  }
   if (nextId && (nextId !== existing.mlItemId || !isEligibleProductUrlForLinkbuilder(existing.publicMlUrl))) {
     const [owner] = await db.select({ id: products.id }).from(products).where(eq(products.mlItemId, nextId)).limit(1);
     if (owner && owner.id !== existing.id) return 'La ficha ya pertenece a otro producto';
-    if (isVerifiedAffiliateUrl(existing.affiliateUrl) && (!isVerifiedAffiliateUrl(patch.affiliateUrl) || patch.affiliateUrl === existing.affiliateUrl)) {
-      return 'Indica el referido de la nueva ficha';
+    const affiliate = patch.affiliateUrl || existing.affiliateUrl;
+    const directId = affiliate && isEligibleProductUrlForLinkbuilder(affiliate)
+      ? extractMlItemId(new URL(affiliate).pathname) : null;
+    if (isVerifiedAffiliateUrl(affiliate)) {
+      if (directId ? directId !== nextId : affiliate === existing.affiliateUrl) {
+        return 'Indica el referido de la nueva ficha';
+      }
+    } else {
+      if (isVerifiedAffiliateUrl(existing.affiliateUrl)) return 'Indica el referido de la nueva ficha';
+      patch.affiliateUrl = null;
     }
-    if (!isVerifiedAffiliateUrl(patch.affiliateUrl)) patch.affiliateUrl = null;
-    patch.mlItemId = nextId;
-    if (!patch.lastCheckedAt || patch.lastCheckedAt === existing.lastCheckedAt) {
-      patch.lastCheckedAt = '';
-      patch.isDeal = 0;
-      patch.dealExpiresAt = null;
-      patch.originalPriceClp = null;
-      patch.discountPct = 0;
-    }
+    if (nextId !== existing.mlItemId) patch.mlItemId = nextId;
+    invalidatePrice ||= !patch.lastCheckedAt || patch.lastCheckedAt === existing.lastCheckedAt;
+  }
+  if (invalidatePrice) {
+    patch.lastCheckedAt = '';
+    patch.isDeal = 0;
+    patch.dealExpiresAt = null;
+    patch.originalPriceClp = null;
+    patch.discountPct = 0;
   }
   const updatedAt = new Date().toISOString();
   const aliases = [];
@@ -394,9 +410,14 @@ async function saveListingChange(db: ReturnType<typeof getDb>, existing: Product
     aliases.push(db.insert(siteSettings).values({ key: 'ml-title:' + existing.id, value, updatedAt })
       .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedAt } }));
   }
-  const update = db.update(products).set(patch).where(eq(products.id, existing.id));
-  if (aliases.length) await db.batch([update, ...aliases]);
-  else await update;
+  const update = db.update(products).set(patch);
+  if (aliases.length) {
+    await db.batch([update.where(eq(products.id, existing.id)), ...aliases]);
+  } else {
+    const rows = await update.where(and(eq(products.id, existing.id), eq(products.updatedAt, existing.updatedAt)))
+      .returning({ id: products.id });
+    if (!rows.length) return 'La ficha cambió durante el guardado. Vuelve a cargarla';
+  }
   return null;
 }
 
