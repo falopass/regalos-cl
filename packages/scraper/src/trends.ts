@@ -1826,7 +1826,10 @@ function buildMlListadoUrl(keyword: string): string {
 
 // Legacy IDs and listing slugs both lose information. Only the run log
 // preserves punctuation, and only variant zero used the query as its URL.
-export function recoverTrendId(id: string, publicUrl: string, notes?: string | null, creationNotes?: string | null): string | null {
+export function recoverTrendId(
+  id: string, publicUrl: string, notes?: string | null, creationNotes?: string | null,
+  row?: { trendBadge?: string | null; trendScore?: number },
+): string | null {
   if (/^TREND2-[A-F0-9]{16}$/.test(id)) return id;
   // At 180 characters the log may end mid-query. A complete update takes
   // precedence even if it contradicts the original search.
@@ -1841,23 +1844,25 @@ export function recoverTrendId(id: string, publicUrl: string, notes?: string | n
   }
   if (listing.origin !== 'https://listado.mercadolibre.cl') return null;
   const current = listing.origin + listing.pathname.replace(/\/$/, '');
-  const exact = new Set<string>();
-  const variants = new Set<string>();
+  // Legacy free searches started at 92 and subtracted three per result.
+  // Dynamic trends have unrelated scores. A retail title can match another
+  // query's URL, so neither the URL nor the V2/V3 suffix breaks a tie.
+  const position = row?.trendBadge === 'Tendencia Chile' ? [92, 89, 86].indexOf(row.trendScore ?? 0) : -1;
+  const matches = new Set<string>();
   for (const query of batch.split(', ')) {
     const compact = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '').toUpperCase() || 'ITEM';
-    if (id === 'TREND' + compact.slice(0, 22) && buildMlListadoUrl(query) === current) {
-      exact.add(stableTrendItemId(query));
+    if (position <= 0 && id === 'TREND' + compact.slice(0, 22) && buildMlListadoUrl(query) === current) {
+      matches.add(stableTrendItemId(query));
     }
     // V2/V3 used the retail title as the listing slug.
     for (const variant of [1, 2]) {
+      if (position >= 0 && position !== variant) continue;
       if (id === 'TREND' + compact.slice(0, 19) + 'V' + (variant + 1)) {
-        variants.add(stableTrendItemId(query, variant));
+        matches.add(stableTrendItemId(query, variant));
       }
     }
   }
-  // A model name can itself end in V2/V3. Prefer ID + URL over a suffix alone.
-  const matches = exact.size ? exact : variants;
   return matches.size === 1 ? [...matches][0] : null;
 }
 

@@ -102,7 +102,7 @@ export async function knownTrendIds(env: Env, includeCurrent = true, productId?:
        UNION ALL
        SELECT value, substr(key, 7) FROM site_settings WHERE ?2 IS NULL AND key LIKE 'trend:%'
      )
-     SELECT o.origin, p.public_ml_url,
+     SELECT o.origin, p.public_ml_url, p.trend_badge AS trendBadge, p.trend_score AS trendScore,
        CASE WHEN COUNT(r.id) FILTER (WHERE r.created_at = p.updated_at) = 1
               THEN MAX(r.notes) FILTER (WHERE r.created_at = p.updated_at) END AS notes,
        CASE WHEN COUNT(r.id) FILTER (WHERE r.created_at = p.created_at) = 1
@@ -113,10 +113,11 @@ export async function knownTrendIds(env: Env, includeCurrent = true, productId?:
      GROUP BY o.id, o.origin`
   ).bind(includeCurrent ? 1 : 0, productId ?? null).all<{
     origin: string; public_ml_url: string; notes: string | null; creation_notes: string | null;
+    trendBadge: string | null; trendScore: number;
   }>();
   const ids = new Set<string>();
   for (const row of results) {
-    const id = recoverTrendId(row.origin.toUpperCase(), row.public_ml_url, row.notes, row.creation_notes);
+    const id = recoverTrendId(row.origin.toUpperCase(), row.public_ml_url, row.notes, row.creation_notes, row);
     if (id) ids.add(id);
   }
   return ids;
@@ -143,7 +144,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       continue;
     }
     const candidate = inputId.startsWith('TREND');
-    const mlItemId = candidate ? recoverTrendId(inputId, raw.publicMlUrl, payload.notes) : inputId;
+    const mlItemId = candidate ? recoverTrendId(inputId, raw.publicMlUrl, payload.notes, undefined, raw) : inputId;
     if (candidate && !mlItemId) {
       rejected++;
       rejectedReasons.push(`Identificador antiguo ambiguo. Repite la búsqueda con el scraper actualizado: ${inputId}`);

@@ -11,5 +11,10 @@ for (const version of ['V2', 'V3']) {
   const model = `Razer DeathAdder ${version}`;
   const batch = `Tendencias en vivo (Razer DeathAdder, ${model})`;
   const url = listing + 'razer-deathadder-' + version.toLowerCase();
-  strictEqual(recoverTrendId('TRENDRAZERDEATHADDER' + version, url, batch), stableTrendItemId(model));
+  const id = 'TRENDRAZERDEATHADDER' + version;
+  const variant = version === 'V2' ? 1 : 2;
+  const recover = (trendScore: number) => recoverTrendId(id, url, batch, null, { trendBadge: 'Tendencia Chile', trendScore });
+  strictEqual(recoverTrendId(id, url, batch), null);
+  strictEqual(recover(92), stableTrendItemId(model));
+  strictEqual(recover(variant === 1 ? 89 : 86), stableTrendItemId('Razer DeathAdder', variant));
 }
