@@ -10,6 +10,7 @@ import {
   isEligibleAffiliateReputation,
 } from '../../packages/scraper/src/parser';
 import { getDb, listingTitleFor, syncProductTaxonomy } from '../db/queries';
+import { recoverTrendId } from '../../packages/scraper/src/trends';
 import { products, scrapeRuns } from '../db/schema';
 import { isValidMlHost, isVerifiedAffiliateUrl } from './affiliate';
 import { mirrorProductMediaToR2 } from './media-mirror';
@@ -92,6 +93,22 @@ function normalizeVideoFields(raw: z.infer<typeof ScrapedItemSchema>) {
   };
 }
 
+export async function knownTrendIds(env: Env, includeCurrent = true): Promise<Set<string>> {
+  const { results } = await env.DB.prepare(
+    `SELECT ml_item_id AS origin, public_ml_url, title FROM products
+       WHERE ml_item_id LIKE 'TREND%' AND (? = 1 OR ml_item_id NOT LIKE 'TREND2-%')
+     UNION ALL
+     SELECT substr(s.key, 7), p.public_ml_url, p.title FROM site_settings s
+       JOIN products p ON p.id = s.value WHERE s.key LIKE 'trend:%'`
+  ).bind(includeCurrent ? 1 : 0).all<{ origin: string; public_ml_url: string; title: string }>();
+  const ids = new Set<string>();
+  for (const row of results) {
+    const id = recoverTrendId(row.origin.toUpperCase(), row.public_ml_url, row.title);
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
 export async function processScrapedIngest(env: Env, payload: IngestPayload): Promise<IngestSummary> {
   const db = getDb(env);
   const now = new Date();
@@ -103,6 +120,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
   let rejected = 0;
   let mirroredImages = 0;
   const rejectedReasons: string[] = [];
+  let linkedOrLegacy: Set<string> | undefined;
 
   for (const raw of payload.items) {
     const mlItemId = (raw.mlItemId || extractMlItemId(raw.publicMlUrl) || '').toUpperCase();
@@ -112,11 +130,11 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       continue;
     }
     const candidate = mlItemId.startsWith('TREND');
-    if (candidate && await env.DB.prepare(
-      'SELECT 1 FROM site_settings s JOIN products p ON p.id = s.value WHERE s.key = ?'
-    ).bind('trend:' + mlItemId).first()) {
+    const trendId = candidate ? recoverTrendId(mlItemId, raw.publicMlUrl, raw.title) : null;
+    if (trendId) linkedOrLegacy ??= await knownTrendIds(env, false);
+    if (trendId && linkedOrLegacy?.has(trendId)) {
       rejected++;
-      rejectedReasons.push(`Tendencia ya vinculada: ${mlItemId}`);
+      rejectedReasons.push(`Tendencia anterior o vinculada: ${mlItemId}`);
       continue;
     }
     if (!mlItemId || !isValidMlHost(raw.publicMlUrl) || (!candidate && extractMlItemId(new URL(raw.publicMlUrl).pathname) !== mlItemId)) {

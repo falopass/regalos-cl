@@ -20,7 +20,7 @@ import {
   isValidMlHost,
   isVerifiedAffiliateUrl,
 } from '../lib/affiliate';
-import { IngestPayloadSchema, processScrapedIngest } from '../lib/ingest';
+import { IngestPayloadSchema, knownTrendIds, processScrapedIngest } from '../lib/ingest';
 import { runScheduledMaintenance } from '../lib/scraper-cron';
 import { randomId, slugify } from '../lib/slug';
 import {
@@ -34,7 +34,7 @@ import {
   type ViralMode,
 } from '../lib/viral-kit';
 import { estimateCommissionTier, extractMlItemId, extractYouTubeId, isHouseholdStaple, sameProductTitle } from '../../packages/scraper/src/parser';
-import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
+import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, recoverTrendId, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
 import type { Env } from '../types';
 
 export const adminApiRoutes = new Hono<{ Bindings: Env }>();
@@ -166,12 +166,7 @@ adminApiRoutes.post('/trends/scrape', async (c) => {
 
     let existingMlItemIds: Set<string> | undefined;
     if (body?.skipExisting !== false) {
-      const existingRows = await c.env.DB.prepare(`SELECT ml_item_id FROM products WHERE ml_item_id IS NOT NULL
-        UNION ALL SELECT substr(s.key, 7) FROM site_settings s JOIN products p ON p.id = s.value
-        WHERE s.key LIKE 'trend:%'`).all<{
-        ml_item_id: string;
-      }>();
-      existingMlItemIds = new Set((existingRows.results || []).map((r) => String(r.ml_item_id).toUpperCase()));
+      existingMlItemIds = await knownTrendIds(c.env);
     }
 
     const count = Math.min(10, Math.max(1, Number(body?.count || 4)));
@@ -401,8 +396,9 @@ async function saveListingChange(db: ReturnType<typeof getDb>, existing: Product
     }).onConflictDoNothing());
   }
   if (patch.mlItemId && existing.mlItemId?.startsWith('TREND')) {
+    const origin = recoverTrendId(existing.mlItemId, existing.publicMlUrl, existing.title);
     aliases.push(db.insert(siteSettings).values({
-      key: 'trend:' + existing.mlItemId, value: existing.id, updatedAt,
+      key: 'trend:' + (origin || existing.mlItemId), value: existing.id, updatedAt,
     }).onConflictDoUpdate({ target: siteSettings.key, set: { value: existing.id, updatedAt } }));
   }
   if (confirmedTitle || patch.mlItemId) {

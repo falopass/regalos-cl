@@ -1824,6 +1824,29 @@ function buildMlListadoUrl(keyword: string): string {
   return `https://listado.mercadolibre.cl/${slug}`;
 }
 
+// Only the first result used the original query as its listing URL. Other
+// variants used the retail title, which cannot reconstruct the original query.
+export function recoverTrendId(id: string, publicUrl: string, title: string): string | null {
+  if (id.startsWith('TREND2-')) return id;
+  if (!/^TREND[A-Z0-9]{1,22}$/.test(id)) return null;
+  let query = '';
+  try {
+    const url = new URL(publicUrl);
+    if (url.hostname === 'listado.mercadolibre.cl') {
+      const slug = url.pathname.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i)?.[1];
+      if (!slug) return null;
+      query = slug.replace(/-/g, ' ');
+    }
+  } catch {
+    return null;
+  }
+  // For an already linked listing, only trust an entire, untruncated title.
+  const compact = (query || title).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!compact || (!query && compact.length >= 22) || 'TREND' + compact.slice(0, 22) !== id) return null;
+  return stableTrendItemId(query || title);
+}
+
 function buildItemFromRetailCandidate(
   target: TrendScrapeTarget,
   retail: FalabellaProduct | null,
