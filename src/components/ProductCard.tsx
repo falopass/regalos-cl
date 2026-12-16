@@ -1,5 +1,5 @@
 import { extractYouTubeId } from '../../packages/scraper/src/parser';
-import { AUDIENCE_MAP, formatClp } from '../db/taxonomy';
+import { AUDIENCE_MAP, formatClp, hasRecentPrice, priceLabelFor } from '../db/taxonomy';
 import { resolveOutboundProductUrl } from '../lib/affiliate';
 import { formatRelativeTimeEs, formatRemainingDealTime } from '../lib/slug';
 import { toIsoOrNull } from '../lib/season';
@@ -72,7 +72,8 @@ export function FavButton({ slug, title, class: className = '' }: { slug: string
 
 export function ProductCard({ product, pagePath, config, videoSlug, note, rank, index = 0, eager = false }: ProductCardProps) {
   const targetUrl = resolveOutboundProductUrl(product, config);
-  const remaining = product.isDeal ? formatRemainingDealTime(product.dealExpiresAt) : null;
+  const recent = hasRecentPrice(product);
+  const remaining = recent && product.isDeal ? formatRemainingDealTime(product.dealExpiresAt) : null;
   const expiresIso = remaining ? toIsoOrNull(product.dealExpiresAt) : null;
   const checkedAgo = formatRelativeTimeEs(product.lastCheckedAt);
   const audienceTags = parseSlugList(product.audiencesJson).slice(0, 2);
@@ -80,13 +81,13 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
   const imgSrc = gallery[0];
   const illustrated = isIllustration(imgSrc);
   const savings =
-    product.originalPriceClp && product.originalPriceClp > product.priceClp ? product.originalPriceClp - product.priceClp : 0;
+    recent && product.originalPriceClp && product.originalPriceClp > product.priceClp ? product.originalPriceClp - product.priceClp : 0;
   const productUrl = `/producto/${product.slug}`;
   const shortCode = getProductShortCode(product);
   const siteUrl = config?.siteUrl || 'https://loquieroya.cl';
   const codeUrl = buildProductCodeUrl(product, siteUrl);
   const whatsappUrl = buildWhatsAppShareUrl(product, siteUrl);
-  const priceLabel = formatClp(product.priceClp);
+  const priceLabel = priceLabelFor(product);
   const ytId = extractYouTubeId(product.videoUrl);
   const hasVideo = Boolean(product.videoUrl && (ytId || product.videoType === 'mp4'));
 
@@ -164,7 +165,7 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
               </span>
             )}
           </div>
-          {product.discountPct > 0 && (
+          {recent && product.discountPct > 0 && (
             <span class="sticker pointer-events-none absolute bottom-2.5 right-2.5" aria-label={`${product.discountPct}% de descuento`}>
               <span>
                 <span class="block text-[1.05rem] font-extrabold tracking-tight">-{product.discountPct}%</span>
@@ -262,7 +263,7 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
           <div class="mt-auto pt-3">
             <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span class="tnum font-display text-[1.25rem] font-extrabold tracking-tight text-ink @3xs:text-[1.45rem] @lg:text-[1.9rem]">
-                {formatClp(product.priceClp)}
+                {priceLabelFor(product)}
               </span>
               {savings > 0 && (
                 <span class="tnum text-[11px] font-semibold text-ink-400 line-through">{formatClp(product.originalPriceClp!)}</span>
@@ -275,7 +276,7 @@ export function ProductCard({ product, pagePath, config, videoSlug, note, rank, 
             )}
             <p class="mt-1 flex items-center gap-1 text-[10.5px] font-medium text-ink-400">
               <Icon name="refresh" class="h-3 w-3" strokeWidth={2.4} />
-              {product.soldLabel ? `${product.soldLabel} · ` : ''}Verificado {checkedAgo}
+              {product.soldLabel ? `${product.soldLabel} · ` : ''}{recent ? 'Verificado' : 'Última lectura'} {checkedAgo}
             </p>
 
             <a

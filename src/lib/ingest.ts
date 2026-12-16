@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import {
+  isHouseholdStaple,
   classifyGiftSuggestions,
   estimateCommissionTier,
   extractMlItemId,
@@ -9,10 +10,15 @@ import {
 } from '../../packages/scraper/src/parser';
 import { getDb, syncProductTaxonomy } from '../db/queries';
 import { products, scrapeRuns } from '../db/schema';
-import { isVerifiedAffiliateUrl } from './affiliate';
+import { isValidMlHost, isVerifiedAffiliateUrl } from './affiliate';
 import { mirrorProductMediaToR2 } from './media-mirror';
 import { randomId, slugify } from './slug';
 import type { Env } from '../types';
+
+export function sameProductTitle(a: string, b: string): boolean {
+  const normalize = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  return normalize(a) === normalize(b);
+}
 
 export const ScrapedItemSchema = z.object({
   mlItemId: z.string().min(5).max(40).optional(),
@@ -104,7 +110,13 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
 
   for (const raw of payload.items) {
     const mlItemId = (raw.mlItemId || extractMlItemId(raw.publicMlUrl) || '').toUpperCase();
-    if (!mlItemId) {
+    if (isHouseholdStaple(raw.title)) {
+      rejected++;
+      rejectedReasons.push(`Consumo cotidiano: ${raw.title.slice(0, 60)}`);
+      continue;
+    }
+    const candidate = mlItemId.startsWith('TREND');
+    if (!mlItemId || !isValidMlHost(raw.publicMlUrl) || (!candidate && extractMlItemId(new URL(raw.publicMlUrl).pathname) !== mlItemId)) {
       rejected++;
       rejectedReasons.push(`Sin ID válido: ${raw.title.slice(0, 40)}`);
       continue;
@@ -118,16 +130,18 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
 
     const originalPrice =
       raw.originalPriceClp && raw.originalPriceClp > raw.priceClp ? raw.originalPriceClp : null;
-    const discountPct =
-      raw.discountPct !== undefined
-        ? raw.discountPct
-        : originalPrice
-          ? Math.round(((originalPrice - raw.priceClp) / originalPrice) * 100)
-          : 0;
-    const isDeal = raw.isDeal ?? discountPct >= 15;
+    const discountPct = originalPrice ? Math.round(((originalPrice - raw.priceClp) / originalPrice) * 100) : 0;
+    const isDeal = !candidate && discountPct > 0 && (raw.isDeal ?? discountPct >= 15);
+    const checkedAt = candidate ? '' : nowIso;
     const commissionTier = raw.commissionTier ?? estimateCommissionTier(`${raw.mlCategory || ''} ${raw.title}`);
     const video = normalizeVideoFields(raw);
 
+    const [existing] = await db.select().from(products).where(eq(products.mlItemId, mlItemId)).limit(1);
+    if (existing && (existing.status === 'archived' || (!candidate && !sameProductTitle(existing.title, raw.title)))) {
+      rejected++;
+      rejectedReasons.push(`Archivado o variante distinta: ${mlItemId}`);
+      continue;
+    }
     const rawGallery = [
       ...(raw.imageUrl ? [raw.imageUrl] : []),
       ...(raw.galleryImages || []),
@@ -154,9 +168,6 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
     const incomingAffiliateUrl =
       raw.affiliateUrl && isVerifiedAffiliateUrl(raw.affiliateUrl) ? raw.affiliateUrl.trim() : null;
 
-    const existingRows = await db.select().from(products).where(eq(products.mlItemId, mlItemId)).limit(1);
-    const existing = existingRows[0];
-
     if (existing) {
       let existingGallery: string[] = [];
       try {
@@ -167,7 +178,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       const finalGallery = resolvedGallery.length > 0 ? resolvedGallery : existingGallery;
       const nextAffiliateUrl = incomingAffiliateUrl || existing.affiliateUrl;
       const nextStatus =
-        payload.autoPublish || incomingAffiliateUrl
+        candidate ? 'pending_link' : payload.autoPublish || incomingAffiliateUrl
           ? 'published'
           : existing.affiliateUrl && existing.status === 'expired'
             ? 'published'
@@ -203,7 +214,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
           isFeatured: raw.isFeatured !== undefined ? (raw.isFeatured ? 1 : 0) : existing.isFeatured,
           dealExpiresAt: isDeal ? dealExpiresIso : null,
           status: nextStatus,
-          lastCheckedAt: nowIso,
+          lastCheckedAt: checkedAt,
           updatedAt: nowIso,
         })
         .where(eq(products.id, existing.id));
@@ -220,9 +231,7 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
     const slug = `${baseSlug}-${mlItemId.slice(-5).toLowerCase()}`;
     const shortPitch =
       raw.shortPitch?.trim() ||
-      (discountPct >= 15
-        ? `Detectado con ${discountPct}% OFF${raw.isFull ? ' y envío rápido Full' : ''} en Mercado Libre Chile.`
-        : `Seleccionado desde Mercado Libre Chile${raw.isFull ? ' con envío Full' : ''}.`);
+      'Consulta los detalles de esta publicación en Mercado Libre Chile.';
 
     await db.insert(products).values({
       id,
@@ -258,9 +267,9 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       isDeal: isDeal ? 1 : 0,
       isFeatured: raw.isFeatured || (raw.trendScore ?? 0) >= 92 ? 1 : 0,
       dealExpiresAt: isDeal ? dealExpiresIso : null,
-      status: payload.autoPublish || incomingAffiliateUrl ? 'published' : 'pending_link',
+      status: !candidate && (payload.autoPublish || incomingAffiliateUrl) ? 'published' : 'pending_link',
       source: payload.source,
-      lastCheckedAt: nowIso,
+      lastCheckedAt: checkedAt,
       createdAt: nowIso,
       updatedAt: nowIso,
     });

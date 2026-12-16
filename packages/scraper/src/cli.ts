@@ -401,6 +401,59 @@ async function main() {
     .map((u) => u.trim())
     .filter(Boolean);
 
+  if (mode === 'refresh' && !(dryRun && explicitUrls?.length)) {
+    if (!target) throw new Error('Indica --site para cargar los productos publicados.');
+    const endpoint = target.replace(/\/+$/, '') + '/api/admin/prices';
+    const headers = await resolveAuthHeaders(target, token);
+    const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`No se pudo leer el catálogo (HTTP ${response.status})`);
+    const { items } = await response.json() as {
+      items: { id: string; publicMlUrl: string; mlItemId: string; lastCheckedAt: string }[];
+    };
+    const queue = items.filter(p => !explicitUrls?.length || explicitUrls.includes(p.publicMlUrl))
+      .slice(0, Number(getArg('limit') || items.length));
+    const { context } = await openPersistentMlBrowser(hasFlag('headful'));
+    let confirmed = 0;
+    try {
+      const page = context.pages()[0] || await context.newPage();
+      for (const product of queue) {
+        try {
+          const url = new URL(product.publicMlUrl);
+          if (url.protocol !== 'https:' || !['www.mercadolibre.cl', 'articulo.mercadolibre.cl'].includes(url.hostname)) {
+            throw new Error('URL no admitida');
+          }
+          const res = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 35000 });
+          await sleep(2200);
+          const finalUrl = new URL(page.url());
+          const parsed = parseProductPageHtml(await page.content(), finalUrl.href);
+          if (parsed.blocked || finalUrl.pathname.includes('account-verification') || res?.status() === 429) {
+            console.warn('Revisión interrumpida por Mercado Libre. Las fichas pendientes conservan su fecha.');
+            break;
+          }
+          const item = parsed.items[0];
+          if (!res?.ok() || !item || product.mlItemId !== item.mlItemId) throw new Error('Ficha no confirmada');
+          if (!dryRun) {
+            const saved = await fetch(endpoint, {
+              method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: product.id, lastCheckedAt: product.lastCheckedAt,
+                publicMlUrl: finalUrl.href, title: item.title, priceClp: item.priceClp, originalPriceClp: item.originalPriceClp }),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!saved.ok) throw new Error(`Lectura rechazada (HTTP ${saved.status})`);
+          }
+          confirmed++;
+          console.log(product.mlItemId, item.priceClp);
+        } catch (err) {
+          console.warn(product.mlItemId, err instanceof Error ? err.message : 'Error de lectura');
+        }
+      }
+    } finally {
+      await context.close();
+    }
+    console.log(`${confirmed}/${queue.length} precios ${dryRun ? 'leídos sin guardar' : 'actualizados'}`);
+    if (confirmed !== queue.length) process.exitCode = 1;
+    return;
+  }
   const urls = explicitUrls && explicitUrls.length > 0 ? explicitUrls : DEFAULT_URLS;
   const maxTotal = Number(getArg('limit') || '120');
   const withVideos = hasFlag('with-videos');

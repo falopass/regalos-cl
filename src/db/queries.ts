@@ -124,12 +124,8 @@ export async function queryPublishedProducts(env: Env, filter: ProductFilter = {
   }
   if (filter.onlyDeals) {
     conditions.push(eq(products.isDeal, 1));
-    conditions.push(
-      or(
-        sql`${products.dealExpiresAt} IS NULL`,
-        sql`datetime(${products.dealExpiresAt}) >= datetime(${nowIso})`
-      )!
-    );
+    conditions.push(sql`datetime(${products.dealExpiresAt}) > datetime(${nowIso})`,
+      sql`datetime(${products.lastCheckedAt}) > datetime('now', '-1 day')`);
   }
   let codeMatchIds: string[] = [];
   if (filter.q && filter.q.trim()) {
@@ -319,9 +315,10 @@ export async function syncProductTaxonomy(env: Env, productId: string, occasions
 
 export async function getPublishedVideoCollections(env: Env): Promise<(VideoCollectionRow & { itemCount: number })[]> {
   const res = await env.DB.prepare(
-    `SELECT vc.*, COUNT(vci.product_id) AS item_count
+    `SELECT vc.*, COUNT(p.id) AS item_count
      FROM video_collections vc
      LEFT JOIN video_collection_items vci ON vci.collection_id = vc.id
+     LEFT JOIN products p ON p.id = vci.product_id AND p.status = 'published'
      WHERE vc.is_published = 1
      GROUP BY vc.id
      ORDER BY vc.is_featured DESC, vc.created_at DESC`
@@ -480,7 +477,7 @@ export async function getAnalyticsSummary(env: Env, days = 7) {
       `SELECT
          SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS published,
          SUM(CASE WHEN status = 'pending_link' THEN 1 ELSE 0 END) AS pending_link,
-         SUM(CASE WHEN status = 'published' AND is_deal = 1 THEN 1 ELSE 0 END) AS active_deals
+         SUM(CASE WHEN status = 'published' AND is_deal = 1 AND datetime(deal_expires_at) > datetime('now') AND datetime(last_checked_at) > datetime('now', '-1 day') THEN 1 ELSE 0 END) AS active_deals
        FROM products`
     ).first<{ published: number; pending_link: number; active_deals: number }>(),
   ]);
@@ -581,7 +578,7 @@ export interface CatalogStats {
 
 export async function getCatalogStats(env: Env): Promise<CatalogStats> {
   const nowIso = new Date().toISOString();
-  const activeDeal = `is_deal = 1 AND (deal_expires_at IS NULL OR datetime(deal_expires_at) >= datetime(?1))`;
+  const activeDeal = `is_deal = 1 AND datetime(deal_expires_at) > datetime(?1) AND datetime(last_checked_at) > datetime(?1, '-1 day')`;
   const row = await env.DB.prepare(
     `SELECT COUNT(*) AS total,
             COALESCE(SUM(CASE WHEN ${activeDeal} THEN 1 ELSE 0 END), 0) AS deals,

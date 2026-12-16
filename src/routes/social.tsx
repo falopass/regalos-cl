@@ -14,7 +14,7 @@ import {
   getVideoCollectionBySlugOrCode,
   queryPublishedProducts,
 } from '../db/queries';
-import { BUDGET_TIERS, formatClp } from '../db/taxonomy';
+import { BUDGET_TIERS, priceLabelFor } from '../db/taxonomy';
 import { buildBreadcrumbJsonLd, buildItemListJsonLd } from '../lib/seo';
 import { getChristmasCountdown } from '../lib/season';
 import type { Env } from '../types';
@@ -119,7 +119,7 @@ socialRoutes.get('/links', async (c) => {
                 <Icon name="instagram" />
               </a>
               <span class="ml-1 inline-flex h-[2.65rem] items-center gap-1.5 rounded-[0.95rem] border-2 border-ink bg-mint-50 px-3 text-xs font-extrabold text-mint-700">
-                <Icon name="refresh" class="h-4 w-4" strokeWidth={2.4} /> Precios cada 2 h
+                <Icon name="refresh" class="h-4 w-4" strokeWidth={2.4} /> Precios referenciales
               </span>
             </div>
           </header>
@@ -159,7 +159,7 @@ socialRoutes.get('/links', async (c) => {
               icon="flame"
               live
               title="Ofertas de hoy"
-              sub={`${stats.deals} descuentos verificados · hasta -${stats.maxDiscount}%`}
+              sub={stats.deals ? `${stats.deals} descuentos verificados · hasta -${stats.maxDiscount}%` : 'Sin descuentos verificados por ahora'}
             />
             <BioLink href="/#buscador" tone="sun" icon="sliders" title="Buscador de 3 toques" sub="Para quién + ocasión + presupuesto" delay={60} />
             {showXmas && (
@@ -401,7 +401,7 @@ socialRoutes.get('/v/:slugOrCode', async (c) => {
                         <div key={item.id} class="flex items-center gap-2 rounded-xl bg-white/95 p-1.5 text-ink">
                           <img src={src} alt="" width={36} height={36} class={`h-9 w-9 shrink-0 rounded-lg bg-cream ${isIllustration(src) ? 'object-cover' : 'object-contain'}`} />
                           <span class="min-w-0 flex-1 truncate text-[11px] font-bold">{item.title}</span>
-                          <span class="tnum shrink-0 text-[11px] font-extrabold">{formatClp(item.priceClp)}</span>
+                          <span class="tnum shrink-0 text-[11px] font-extrabold">{priceLabelFor(item)}</span>
                         </div>
                       );
                     })}

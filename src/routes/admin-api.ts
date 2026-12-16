@@ -19,7 +19,7 @@ import {
   isValidMlHost,
   isVerifiedAffiliateUrl,
 } from '../lib/affiliate';
-import { IngestPayloadSchema, processScrapedIngest } from '../lib/ingest';
+import { IngestPayloadSchema, processScrapedIngest, sameProductTitle } from '../lib/ingest';
 import { runScheduledMaintenance } from '../lib/scraper-cron';
 import { randomId, slugify } from '../lib/slug';
 import {
@@ -32,7 +32,7 @@ import {
   isValidViralMode,
   type ViralMode,
 } from '../lib/viral-kit';
-import { estimateCommissionTier, extractMlItemId, extractYouTubeId } from '../../packages/scraper/src/parser';
+import { estimateCommissionTier, extractMlItemId, extractYouTubeId, isHouseholdStaple } from '../../packages/scraper/src/parser';
 import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
 import type { Env } from '../types';
 
@@ -92,8 +92,7 @@ adminApiRoutes.get('/scrape-targets', async (c) => {
       .select({ publicMlUrl: products.publicMlUrl })
       .from(products)
       .where(eq(products.status, 'published'))
-      .orderBy(products.lastCheckedAt)
-      .limit(25),
+      .orderBy(products.lastCheckedAt),
   ]);
 
   const targets = [
@@ -282,6 +281,54 @@ adminApiRoutes.get('/affiliates/missing', async (c) => {
   });
 });
 
+// Only the public listing is needed. Never follow or replace the affiliate link here.
+adminApiRoutes.get('/prices', async (c) => {
+  if (!(await isIngestAuthorized(c))) return c.json({ ok: false, error: 'No autorizado' }, 401);
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, ml_item_id AS mlItemId, title, public_ml_url AS publicMlUrl,
+            price_clp AS priceClp, last_checked_at AS lastCheckedAt
+     FROM products WHERE status = 'published' ORDER BY last_checked_at, id`
+  ).all();
+  return c.json({ ok: true, items: results }, 200, { 'Cache-Control': 'no-store' });
+});
+
+const PriceReading = z.object({
+  id: z.string().min(1).max(100),
+  lastCheckedAt: z.string().max(50),
+  publicMlUrl: z.string().url(),
+  title: z.string().trim().min(3).max(250),
+  priceClp: z.number().int().positive().max(999999999),
+  originalPriceClp: z.number().int().positive().max(999999999).optional(),
+});
+
+adminApiRoutes.post('/prices', async (c) => {
+  if (!(await isIngestAuthorized(c))) return c.json({ ok: false, error: 'No autorizado' }, 401);
+  const parsed = PriceReading.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: 'Lectura de precio inválida' }, 400);
+  const item = parsed.data;
+  const url = new URL(item.publicMlUrl);
+  const mlId = extractMlItemId(url.pathname);
+  if (!mlId || !isEligibleProductUrlForLinkbuilder(item.publicMlUrl) || isHouseholdStaple(item.title)) {
+    return c.json({ ok: false, error: 'Ficha no apta para el catálogo' }, 400);
+  }
+  const [product] = await getDb(c.env).select().from(products).where(eq(products.id, item.id)).limit(1);
+  if (!product || mlId !== product.mlItemId || !sameProductTitle(item.title, product.title)) {
+    return c.json({ ok: false, error: 'Cambió la publicación o variante. Revisión manual.' }, 409);
+  }
+  const original = item.originalPriceClp && item.originalPriceClp > item.priceClp ? item.originalPriceClp : null;
+  const discount = original ? Math.round(100 * (original - item.priceClp) / original) : 0;
+  const now = new Date();
+  const expires = discount >= 15 ? new Date(now.getTime() + 86400000).toISOString() : null;
+  const result = await c.env.DB.prepare(
+    `UPDATE products SET price_clp = ?, original_price_clp = ?, discount_pct = ?, is_deal = ?,
+      deal_expires_at = ?, last_checked_at = ?, updated_at = ?
+     WHERE id = ? AND status = 'published' AND ml_item_id = ? AND title = ? AND last_checked_at = ?`
+  ).bind(item.priceClp, original, discount, expires ? 1 : 0, expires, now.toISOString(), now.toISOString(),
+    item.id, mlId, product.title, item.lastCheckedAt).run();
+  if (!result.meta.changes) return c.json({ ok: false, error: 'Ficha actualizada durante la revisión' }, 409);
+  return c.json({ ok: true });
+});
+
 const BulkAffiliateUpdateSchema = z.object({
   publishIfPending: z.boolean().optional().default(true),
   items: z
@@ -366,16 +413,15 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
     if (entry.shortPitch?.trim()) {
       patch.shortPitch = entry.shortPitch.trim();
     }
-    if (entry.priceClp && entry.priceClp > 0) {
+    if (entry.priceClp && cleanPub && extractMlItemId(new URL(cleanPub).pathname) === (patch.mlItemId || existing.mlItemId)) {
+      const original = entry.originalPriceClp && entry.originalPriceClp > entry.priceClp ? entry.originalPriceClp : null;
+      const discount = original ? Math.round(100 * (original - entry.priceClp) / original) : 0;
       patch.priceClp = entry.priceClp;
+      patch.originalPriceClp = original;
+      patch.discountPct = discount;
+      patch.isDeal = discount >= 15 ? 1 : 0;
+      patch.dealExpiresAt = discount >= 15 ? new Date(Date.now() + 86400000).toISOString() : null;
       patch.lastCheckedAt = nowIso;
-    }
-    if (entry.originalPriceClp && entry.originalPriceClp > 0) {
-      patch.originalPriceClp = entry.originalPriceClp;
-    }
-    if (typeof entry.discountPct === 'number') {
-      patch.discountPct = entry.discountPct;
-      patch.isDeal = entry.discountPct >= 15 ? 1 : 0;
     }
     if (typeof entry.commissionTier === 'number') {
       patch.commissionTier = entry.commissionTier;
@@ -755,6 +801,9 @@ adminApiRoutes.post('/products', async (c) => {
   const videoThumbUrl = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null;
 
   if (data.id) {
+    const [previous] = await db.select().from(products).where(eq(products.id, data.id)).limit(1);
+    if (!previous) return c.json({ ok: false, error: 'Producto no encontrado' }, 404);
+    const priceChanged = previous.priceClp !== data.priceClp || previous.originalPriceClp !== orig;
     await db
       .update(products)
       .set({
@@ -779,11 +828,11 @@ adminApiRoutes.post('/products', async (c) => {
         commissionTier,
         occasionsJson: JSON.stringify(data.occasions),
         audiencesJson: JSON.stringify(data.audiences),
-        isDeal: data.isDeal ? 1 : 0,
+        isDeal: data.isDeal && discountPct > 0 && (priceChanged || previous.dealExpiresAt) ? 1 : 0,
         isFeatured: data.isFeatured ? 1 : 0,
-        dealExpiresAt,
+        dealExpiresAt: priceChanged || !data.isDeal ? dealExpiresAt : previous.dealExpiresAt,
         status: data.status,
-        lastCheckedAt: nowIso,
+        lastCheckedAt: priceChanged ? nowIso : previous.lastCheckedAt,
         updatedAt: nowIso,
       })
       .where(eq(products.id, data.id));

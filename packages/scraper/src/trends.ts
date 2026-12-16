@@ -1,5 +1,6 @@
 import {
   classifyGiftSuggestions,
+  isHouseholdStaple,
   estimateCommissionTier,
   parseFalabellaSearchHtml,
   parseMlTendenciasHtml,
@@ -1646,7 +1647,7 @@ export function isGiftableTrendKeyword(keyword: string): boolean {
   const clean = keyword.trim();
   if (clean.length < 3 || clean.length > 65) return false;
   if (/^\d+$/.test(clean)) return false;
-  return !NON_GIFT_TREND_PATTERNS.some((re) => re.test(clean));
+  return !isHouseholdStaple(clean) && !NON_GIFT_TREND_PATTERNS.some((re) => re.test(clean));
 }
 
 function titleFingerprint(product: FalabellaProduct): string {

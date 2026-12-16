@@ -154,7 +154,7 @@ function AnnouncementBar({ config }: { config: SiteConfig }) {
                 <strong class="tnum font-extrabold text-sun-300" data-xmas={xmas.targetIso} data-xmas-format="long">
                   {xmas.days} {xmas.days === 1 ? 'día' : 'días'}
                 </strong>{' '}
-                para Navidad<span class="hidden sm:inline"> · Ofertas verificadas cada 2 horas</span>
+                para Navidad<span class="hidden sm:inline"> · Precios referenciales</span>
               </span>
             )}
             <a href="/regalos/navidad" class="ml-1 hidden font-bold text-white sm:inline">
@@ -164,7 +164,7 @@ function AnnouncementBar({ config }: { config: SiteConfig }) {
         ) : (
           <>
             <Icon name="refresh" class="h-4 w-4 text-sun-300" />
-            <span>Ofertas de Mercado Libre Chile verificadas cada 2 horas</span>
+            <span>Consulta el precio final en Mercado Libre Chile</span>
             <a href="/ofertas" class="ml-1 font-bold text-white">
               Ver ofertas
             </a>

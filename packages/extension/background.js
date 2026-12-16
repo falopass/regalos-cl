@@ -546,17 +546,18 @@ async function runViralKidsBatch() {
   }
 }
 
-async function runConvertExistingProducts() {
+async function runConvertExistingProducts(pricesOnly = false, automatic = false) {
   const settings = await getSettings();
   if (!settings.ingestToken) {
     throw new Error('Configura tu INGEST_TOKEN primero.');
   }
 
+  if (jobState.running) return;
   jobState.running = true;
   jobState.paused = false;
   jobState.stopRequested = false;
-  jobState.mode = 'Convertir productos sin referido';
-  jobState.currentLabel = 'Consultando productos sin link referido en RegaloJusto...';
+  jobState.mode = pricesOnly ? 'Revisión de precios' : 'Convertir productos sin referido';
+  jobState.currentLabel = 'Consultando catálogo...';
   jobState.processed = 0;
   jobState.saved = 0;
   jobState.skipped = 0;
@@ -564,17 +565,18 @@ async function runConvertExistingProducts() {
   await saveState();
 
   try {
-    const data = await apiRequest(settings, '/api/admin/affiliates/missing?filter=missing');
-    const queue = (data.items || []).slice(0, settings.maxItems);
+    const data = await apiRequest(settings, pricesOnly ? '/api/admin/prices' : '/api/admin/affiliates/missing?filter=missing');
+    const queue = pricesOnly ? data.items : (data.items || []).slice(0, settings.maxItems);
     jobState.total = queue.length;
     await saveState();
 
     if (queue.length === 0) {
+      if (pricesOnly) return;
       pushLog('¡Todos los productos en RegaloJusto ya tienen link oficial meli.la o /sec/!', 'ok');
       return;
     }
 
-    pushLog(`Encontrados ${queue.length} productos sin link referido. Iniciando conversión en Brave...`);
+    pushLog(`${jobState.mode}: ${queue.length} productos.`);
 
     for (let i = 0; i < queue.length; i++) {
       if (!(await waitForPauseOrStop())) break;
@@ -583,6 +585,41 @@ async function runConvertExistingProducts() {
       await saveState();
 
       try {
+        if (pricesOnly) {
+          const url = new URL(prod.publicMlUrl);
+          if (url.protocol !== 'https:' || !['www.mercadolibre.cl', 'articulo.mercadolibre.cl'].includes(url.hostname) ||
+              !/^MLC\d+$/.test(prod.mlItemId) || !url.pathname.replace('MLC-', 'MLC').includes(prod.mlItemId)) {
+            throw new Error('Sin ficha directa de Mercado Libre Chile');
+          }
+          const tabId = await ensureWorkerTab(url.href);
+          const res = await sendToTab(tabId, { type: 'READ_PRICE', mlItemId: prod.mlItemId });
+          if (res?.blocked) {
+            if (automatic) {
+              pushLog('Revisión interrumpida. Inicia sesión en Mercado Libre y vuelve a revisar.', 'warn');
+              jobState.failed++;
+              break;
+            }
+            jobState.paused = true;
+            pushLog('Completa la verificación de Mercado Libre y pulsa Reanudar.', 'warn');
+            await chrome.tabs.update(tabId, { active: true });
+            if (!(await waitForPauseOrStop())) break;
+            i--;
+            continue;
+          }
+          if (!res?.ok) throw new Error(res?.reason || res?.error || 'Sin precio');
+          await apiRequest(settings, '/api/admin/prices', {
+            method: 'POST',
+            body: JSON.stringify({ ...res.item, id: prod.id, lastCheckedAt: prod.lastCheckedAt }),
+          });
+          jobState.saved++;
+          if (prod.priceClp !== res.item.priceClp) {
+            pushLog(prod.title.slice(0, 38) + ': $' + prod.priceClp + ' → $' + res.item.priceClp, 'ok');
+          }
+          jobState.processed++;
+          await saveState();
+          await sleep(jitter(settings.delayMs));
+          continue;
+        }
         let targetProductUrl = prod.publicMlUrl;
 
         // If current URL is a search listing (listado.mercadolibre.cl), find a homonymous product with similar price
@@ -672,11 +709,32 @@ async function runConvertExistingProducts() {
   } finally {
     jobState.running = false;
     jobState.paused = false;
-    jobState.currentLabel = 'Finalizado';
+    jobState.currentLabel = pricesOnly
+      ? `Precios confirmados: ${jobState.saved}/${jobState.total}. Pendientes: ${jobState.total - jobState.saved}.`
+      : 'Finalizado';
     await closeWorkerTab();
     await saveState();
   }
 }
+
+const priceAlarm = 'review-prices';
+async function schedulePrices() {
+  const { rj_settings } = await chrome.storage.local.get('rj_settings');
+  if (!rj_settings?.autoPrices) return chrome.alarms.clear(priceAlarm);
+  if (!(await chrome.alarms.get(priceAlarm))) {
+    await chrome.alarms.create(priceAlarm, { periodInMinutes: 360 });
+  }
+}
+chrome.runtime.onStartup.addListener(schedulePrices);
+chrome.runtime.onInstalled.addListener(schedulePrices);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.rj_settings) schedulePrices();
+});
+chrome.alarms.onAlarm.addListener(async ({ name }) => {
+  if (name !== priceAlarm || jobState.running) return;
+  const { rj_settings } = await chrome.storage.local.get('rj_settings');
+  if (rj_settings?.autoPrices) runConvertExistingProducts(true, true).catch(err => pushLog(err.message, 'error'));
+});
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || !msg.type) return;
@@ -743,12 +801,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return;
   }
 
-  if (msg.type === 'START_CONVERT_EXISTING') {
+  if (msg.type === 'START_CONVERT_EXISTING' || msg.type === 'START_PRICES') {
     if (jobState.running) {
       sendResponse({ ok: false, error: 'Ya hay un lote en ejecución.' });
       return;
     }
-    runConvertExistingProducts().catch((err) => {
+    runConvertExistingProducts(msg.type === 'START_PRICES').catch((err) => {
       pushLog(err instanceof Error ? err.message : String(err), 'error');
     });
     sendResponse({ ok: true });

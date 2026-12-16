@@ -48,7 +48,7 @@
   }
 
   const NON_GIFT_SUPERMARKET_RE =
-    /\b(papel\s+higi[eé]nico|toalla\s+nova|servilleta|detergente|lavaloza|suavizante|cloro|desinfectante|limpiador\s+piso|pa[ñn]ales|toallitas\s+h[uú]medas|bolsas?\s+basura|shampoo\s+anticaspa|desodorante\s+pack|arroz\s+\d|aceite\s+vegetal|az[uú]car\s+\d|arena\s+sanitaria\s+\d|alimento\s+(?:perro|gato)\s+\d+\s*kg)\b/i;
+    /\b(papel\s+higi[eé]nico|toalla\s+nova|servilleta|detergente|lavaloza|suavizante|cloro|desinfectante|limpiador\s+piso|pa[ñn]al(?:es)?|pampers|huggies?|toallas? (?:de )?(?:papel|nova|h[uú]medas?)|creatin[ae]|fotoprotector|protector solar|desodorantes?|toallitas\s+h[uú]medas|bolsas?\s+basura|shampoo\s+anticaspa|desodorante\s+pack|arroz\s+\d|aceite\s+vegetal|az[uú]car\s+\d|arena\s+sanitaria\s+\d|alimento\s+(?:perro|gato)\s+\d+\s*kg)\b/i;
 
   function extractMlItemId(input) {
     const s = String(input || '');
@@ -252,15 +252,12 @@
 
   function scrapeProductMetadata(commissionPct) {
     const title = txt('h1.ui-pdp-title') || q('meta[property="og:title"]')?.content || document.title;
-    const prevEl = q('s.andes-money-amount--previous .andes-money-amount__fraction');
+    const priceBox = q('.ui-pdp-price__second-line')?.closest('.ui-pdp-price');
+    const prevEl = priceBox?.querySelector('s.andes-money-amount--previous .andes-money-amount__fraction');
     const originalPriceClp = prevEl ? num(prevEl.textContent) : undefined;
-    const currEl =
-      q('.ui-pdp-price__second-line .andes-money-amount__fraction') ||
-      Array.from(document.querySelectorAll('.andes-money-amount__fraction')).find((el) => !el.closest('s'));
+    const currEl = q('.ui-pdp-price__second-line .andes-money-amount__fraction');
     const priceClp = currEl ? num(currEl.textContent) : 0;
-    const explicitDisc = num(txt('.andes-money-amount__discount'));
     const discountPct =
-      explicitDisc ||
       (originalPriceClp && originalPriceClp > priceClp ? Math.round(((originalPriceClp - priceClp) / originalPriceClp) * 100) : 0);
 
     const seenImgs = new Set();
@@ -497,6 +494,24 @@
     if (msg.type === 'COLLECT_LISTING_URLS') {
       collectListingUrls(msg.maxUrls || 60).then(sendResponse);
       return true;
+    }
+
+    if (msg.type === 'READ_PRICE') {
+      if (isBlockedPage() || location.pathname.includes('account-verification')) {
+        sendResponse({ blocked: true });
+        return;
+      }
+      const { title, priceClp, originalPriceClp } = scrapeProductMetadata(0);
+      const currency = q('meta[itemprop="priceCurrency"]')?.content;
+      const amount = q('meta[itemprop="price"]')?.content;
+      if (!q('h1.ui-pdp-title') || !priceClp || extractMlItemId(location.pathname) !== msg.mlItemId ||
+          (currency && currency !== 'CLP') || (amount && Number(amount) !== priceClp) ||
+          q('.ui-pdp-stock-information--out-of-stock, [itemprop="availability"][href$="OutOfStock"]')) {
+        sendResponse({ ok: false, reason: 'Ficha, stock o precio no confirmados' });
+        return;
+      }
+      sendResponse({ ok: true, item: { title, priceClp, originalPriceClp, publicMlUrl: normalizeProductUrl(location.href) } });
+      return;
     }
 
     if (msg.type === 'SCRAPE_PRODUCT_AND_SHARE') {

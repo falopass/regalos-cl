@@ -300,6 +300,15 @@ export const OCCASION_MAP = new Map(OCCASIONS.map((o) => [o.slug, o]));
 export const AUDIENCE_MAP = new Map(AUDIENCES.map((a) => [a.slug, a]));
 export const BUDGET_MAP = new Map(BUDGET_TIERS.map((b) => [b.slug, b]));
 
+export function hasRecentPrice(product: { lastCheckedAt: string }): boolean {
+  const age = Date.now() - Date.parse(product.lastCheckedAt);
+  return age >= 0 && age < 86400000;
+}
+
+export function priceLabelFor(product: { lastCheckedAt: string; priceClp: number }): string {
+  return hasRecentPrice(product) ? formatClp(product.priceClp) : 'Consultar precio';
+}
+
 export function formatClp(amount: number): string {
   return '$' + Math.round(amount).toLocaleString('es-CL');
 }

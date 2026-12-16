@@ -20,7 +20,8 @@ export async function expireStaleDeals(env: Env): Promise<number> {
   const res = await env.DB.prepare(
     `UPDATE products
      SET is_deal = 0, deal_expires_at = NULL, updated_at = ?
-     WHERE is_deal = 1 AND deal_expires_at IS NOT NULL AND datetime(deal_expires_at) < datetime(?)`
+     WHERE is_deal = 1 AND (COALESCE(datetime(deal_expires_at), '') <= datetime(?)
+       OR COALESCE(datetime(last_checked_at), '') <= datetime('now', '-1 day'))`
   )
     .bind(nowIso, nowIso)
     .run();

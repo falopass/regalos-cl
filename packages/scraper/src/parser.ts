@@ -126,6 +126,11 @@ export function upgradeMlImageUrl(url: string): string {
     .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)(-[^/.]+)?\.(jpg|jpeg|webp)$/i, '-F$2.$3');
 }
 
+export function isHouseholdStaple(title: string): boolean {
+  const normalized = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return /\b(panales|panal|pampers|huggies?|toallas? (?:de )?(?:papel|nova|humedas?)|papel (?:higienico|absorbente)|servilletas?|detergentes?|lavalozas?|suavizantes?|cloro|desinfectantes?|desodorantes?|creatin[ae]|fotoprotector|protector solar|arena sanitaria|alimento para (?:perros?|gatos?))\b/i.test(normalized);
+}
+
 export function parseClpNumber(raw: string | number | null | undefined): number {
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     return Math.round(raw);
@@ -327,7 +332,6 @@ export function parseProductPageHtml(html: string, sourceUrl: string): ParseResu
   const rawGallery: string[] = [];
   let priceClp = 0;
   let originalPriceClp: number | undefined;
-  let explicitDiscount = 0;
   let rating: number | undefined;
   let reviewsCount: number | undefined;
   let mlCategory = '';
@@ -355,8 +359,12 @@ export function parseProductPageHtml(html: string, sourceUrl: string): ParseResu
             }
           }
           const offers = Array.isArray(node.offers) ? node.offers[0] : node.offers;
+          if (offers?.availability && /OutOfStock|SoldOut|Discontinued/i.test(offers.availability)) {
+            return { items: [], blocked: false };
+          }
           if (offers && !priceClp) {
-            priceClp = parseClpNumber(offers.price ?? offers.lowPrice);
+            const amount = Number(offers.price);
+            if (offers.priceCurrency === 'CLP' && Number.isSafeInteger(amount) && amount > 0) priceClp = amount;
           }
           if (node.aggregateRating) {
             const rv = Number(node.aggregateRating.ratingValue);
@@ -399,8 +407,9 @@ export function parseProductPageHtml(html: string, sourceUrl: string): ParseResu
     imageUrl = galleryImages[0];
   }
 
-  // 3. Extract original struck price + current price + % OFF
-  const prevPriceMatch = html.match(
+  // Avoid prices from unrelated recommendations, installments and banners.
+  const priceSection = html.match(/class=["'][^"']*\bui-pdp-price["' ][\s\S]{0,10000}?ui-pdp-price__second-line/i)?.[0];
+  const prevPriceMatch = priceSection?.match(
     /<s[^>]*class=["'][^"']*andes-money-amount--previous[^"']*["'][^>]*>[\s\S]*?<span[^>]*class=["'][^"']*andes-money-amount__fraction[^"']*["'][^>]*>([\d.,]+)<\/span>/i
   );
   if (prevPriceMatch?.[1]) {
@@ -409,17 +418,9 @@ export function parseProductPageHtml(html: string, sourceUrl: string): ParseResu
 
   if (!priceClp) {
     const currPriceMatch = html.match(
-      /ui-pdp-price__second-line[\s\S]*?<span[^>]*class=["'][^"']*andes-money-amount__fraction[^"']*["'][^>]*>([\d.,]+)<\/span>/i
+      /ui-pdp-price__second-line[\s\S]{0,1500}?<span[^>]*class=["'][^"']*andes-money-amount__fraction[^"']*["'][^>]*>([\d.,]+)<\/span>/i
     );
-    const anyPrice = html.match(
-      /<span[^>]*class=["'][^"']*andes-money-amount__fraction[^"']*["'][^>]*>([\d.,]+)<\/span>/i
-    );
-    priceClp = parseClpNumber(currPriceMatch?.[1] || anyPrice?.[1]);
-  }
-
-  const discountMatch = html.match(/(\d{1,2})\s*%\s*OFF/i);
-  if (discountMatch?.[1]) {
-    explicitDiscount = Number.parseInt(discountMatch[1], 10);
+    priceClp = parseClpNumber(currPriceMatch?.[1]);
   }
 
   if (!title || priceClp <= 0 || !mlItemId) {
@@ -429,7 +430,7 @@ export function parseProductPageHtml(html: string, sourceUrl: string): ParseResu
   const soldMatch = html.match(/(\+\d[\d.,]*(?:\s*mil)?\s+vendidos?|m[aá]s\s+vendido)/i);
   const video = extractVideoFromHtml(html);
 
-  const discountPct = computeDiscount(priceClp, originalPriceClp, explicitDiscount);
+  const discountPct = computeDiscount(priceClp, originalPriceClp);
   const isFull = /env[ií]o\s*full|poly-shipping__full|ui-pdp-media__title[^>]*>[^<]*full|fulfillment/i.test(html);
   const sellerReputation = detectReputation(html);
   const commissionTier = estimateCommissionTier(`${mlCategory} ${title}`);

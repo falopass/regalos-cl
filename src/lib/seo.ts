@@ -1,4 +1,4 @@
-import { AUDIENCES, BUDGET_TIERS, OCCASIONS } from '../db/taxonomy';
+import { AUDIENCES, BUDGET_TIERS, OCCASIONS, hasRecentPrice } from '../db/taxonomy';
 import type { ProductRow, VideoCollectionRow } from '../db/schema';
 import type { SiteConfig } from '../types';
 
@@ -54,13 +54,12 @@ export function buildProductJsonLd(config: SiteConfig, product: ProductRow): str
     description: product.shortPitch,
     image: allImages.length > 1 ? allImages : allImages[0] || `${config.siteUrl}/og.png`,
     sku: product.mlItemId || product.id,
-    offers: {
+    offers: hasRecentPrice(product) ? {
       '@type': 'Offer',
       priceCurrency: 'CLP',
       price: product.priceClp,
-      availability: 'https://schema.org/InStock',
       url: `${config.siteUrl}/producto/${product.slug}`,
-    },
+    } : undefined,
   };
 
   if (product.rating) {
