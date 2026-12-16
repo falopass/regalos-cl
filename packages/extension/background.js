@@ -129,7 +129,6 @@ async function getSettings() {
     minCommission: Math.min(20, Math.max(1, Number(s.minCommission || 1))),
     skipExisting: s.skipExisting !== false,
     filterSupermarket: s.filterSupermarket !== false,
-    autoDeleteUnmatched: s.autoDeleteUnmatched !== false,
   };
 }
 
@@ -176,6 +175,7 @@ async function sendToTab(tabId, message) {
 }
 
 async function ensureWorkerTab(initialUrl) {
+  if (jobState.stopRequested) throw new Error('Lote detenido');
   if (jobState.workerTabId) {
     try {
       const existing = await chrome.tabs.get(jobState.workerTabId);
@@ -186,9 +186,10 @@ async function ensureWorkerTab(initialUrl) {
         return existing.id;
       }
     } catch {
-      jobState.workerTabId = null;
+      await closeWorkerTab();
     }
   }
+  if (jobState.stopRequested) throw new Error('Lote detenido');
   const tab = await chrome.tabs.create({ url: initialUrl, active: false });
   jobState.workerTabId = tab.id;
   await waitForTabComplete(tab.id);
@@ -197,10 +198,9 @@ async function ensureWorkerTab(initialUrl) {
 }
 
 async function closeWorkerTab() {
-  if (jobState.workerTabId) {
-    await chrome.tabs.remove(jobState.workerTabId).catch(() => {});
-    jobState.workerTabId = null;
-  }
+  const id = jobState.workerTabId;
+  jobState.workerTabId = null;
+  if (id) await chrome.tabs.remove(id).catch(() => {});
 }
 
 async function apiRequest(settings, path, options = {}) {
@@ -640,12 +640,7 @@ async function runConvertExistingProducts(pricesOnly = false, automatic = false)
             continue;
           }
           if (!pick?.ok || !pick.best?.url) {
-            if (settings.autoDeleteUnmatched) {
-              await apiRequest(settings, `/api/admin/products/${prod.id}`, { method: 'DELETE' }).catch(() => {});
-              pushLog(`Eliminado (sin homónimo/precio parecido en ML): "${prod.title.slice(0, 34)}"`, 'warn');
-            } else {
-              pushLog(`Sin ficha ML homónima para "${prod.title.slice(0, 35)}"`, 'warn');
-            }
+            pushLog(`Sin ficha ML homónima para "${prod.title.slice(0, 35)}"`, 'warn');
             jobState.skipped++;
             jobState.processed++;
             await saveState();
@@ -668,15 +663,10 @@ async function runConvertExistingProducts(pricesOnly = false, automatic = false)
         }
 
         if (!res?.ok || !res.item?.affiliateUrl) {
-          if (settings.autoDeleteUnmatched) {
-            await apiRequest(settings, `/api/admin/products/${prod.id}`, { method: 'DELETE' }).catch(() => {});
-            pushLog(`Eliminado (sin link referido): "${prod.title.slice(0, 34)}"`, 'warn');
-          } else {
-            pushLog(`No se obtuvo meli.la para "${prod.title.slice(0, 35)}": ${res?.reason || res?.error || 'omitido'}`, 'warn');
-          }
+          pushLog(`No se obtuvo meli.la para "${prod.title.slice(0, 35)}": ${res?.reason || res?.error || 'omitido'}`, 'warn');
           jobState.skipped++;
         } else {
-          await apiRequest(settings, '/api/admin/affiliates/bulk-update', {
+          const result = await apiRequest(settings, '/api/admin/affiliates/bulk-update', {
             method: 'POST',
             body: JSON.stringify({
               publishIfPending: true,
@@ -684,6 +674,7 @@ async function runConvertExistingProducts(pricesOnly = false, automatic = false)
                 {
                   id: prod.id,
                   publicMlUrl: res.item.publicMlUrl,
+                  listingTitle: res.item.title,
                   affiliateUrl: res.item.affiliateUrl,
                   mlItemId: res.item.mlItemId,
                   priceClp: res.item.priceClp,
@@ -694,6 +685,7 @@ async function runConvertExistingProducts(pricesOnly = false, automatic = false)
               ],
             }),
           });
+          if (!result.updated) throw new Error(result.errors?.[0] || 'No se guardó la conversión');
           jobState.saved++;
           pushLog(`Convertido: ${prod.title.slice(0, 36)} -> ${res.item.affiliateUrl}`, 'ok');
         }
@@ -750,7 +742,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'GET_STATE') {
     chrome.storage.local.get(['rj_job_state', 'rj_sniffed_endpoint']).then((stored) => {
       if (!jobState.running && stored.rj_job_state) {
-        jobState = { ...jobState, ...stored.rj_job_state, running: false };
+        jobState = { ...jobState, ...stored.rj_job_state, running: false, workerTabId: null };
       }
       if (stored.rj_sniffed_endpoint && !jobState.sniffedEndpoint) {
         jobState.sniffedEndpoint = stored.rj_sniffed_endpoint;
@@ -832,6 +824,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'STOP_JOB') {
     jobState.stopRequested = true;
     jobState.paused = false;
+    closeWorkerTab();
     pushLog('Deteniendo lote...', 'warn');
     saveState();
     sendResponse({ ok: true });

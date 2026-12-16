@@ -338,6 +338,7 @@ const BulkAffiliateUpdateSchema = z.object({
         affiliateUrl: z.string().url().optional().or(z.literal('')),
         publicMlUrl: z.string().url().optional().or(z.literal('')),
         mlItemId: z.string().min(5).max(40).optional(),
+        listingTitle: z.string().trim().min(3).max(220).optional(),
         shortPitch: z.string().max(450).optional(),
         priceClp: z.number().int().positive().optional(),
         originalPriceClp: z.number().int().positive().optional(),
@@ -392,22 +393,34 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
     }
 
     const patch: Record<string, unknown> = { updatedAt: nowIso };
+    if (cleanPub) {
+      patch.publicMlUrl = cleanPub;
+      const extractedId = extractMlItemId(new URL(cleanPub).pathname);
+      const resolving = existing.mlItemId?.startsWith('TREND') || !isEligibleProductUrlForLinkbuilder(existing.publicMlUrl);
+      if (!extractedId || (entry.mlItemId && extractedId !== entry.mlItemId.toUpperCase()) ||
+          (!resolving && (extractedId !== existing.mlItemId || (entry.listingTitle && !sameProductTitle(existing.title, entry.listingTitle)))) ||
+          (entry.listingTitle && isHouseholdStaple(entry.listingTitle))) {
+        errors.push(`Ficha o variante incompatible para ${entry.id}`);
+        continue;
+      }
+      if (resolving) {
+        const clash = await db.select({ id: products.id }).from(products).where(eq(products.mlItemId, extractedId)).limit(1);
+        if (clash[0] && clash[0].id !== existing.id) {
+          errors.push(`La ficha ${extractedId} ya pertenece a otro producto`);
+          continue;
+        }
+        patch.mlItemId = extractedId;
+        if (entry.listingTitle) patch.title = entry.listingTitle;
+        patch.lastCheckedAt = '';
+        patch.isDeal = 0;
+        patch.dealExpiresAt = null;
+      }
+    }
     if (cleanAff) {
       patch.affiliateUrl = cleanAff;
       if (parsed.data.publishIfPending && existing.status === 'pending_link') {
         patch.status = 'published';
         published++;
-      }
-    }
-    if (cleanPub) {
-      patch.publicMlUrl = cleanPub;
-      const extractedId = entry.mlItemId?.trim().toUpperCase() || extractMlItemId(cleanPub);
-      if (extractedId && existing.mlItemId?.startsWith('TREND')) {
-        // Avoid unique constraint collision if another product already owns this MLC ID
-        const clash = await db.select({ id: products.id }).from(products).where(eq(products.mlItemId, extractedId)).limit(1);
-        if (!clash[0] || clash[0].id === existing.id) {
-          patch.mlItemId = extractedId;
-        }
       }
     }
     if (entry.shortPitch?.trim()) {

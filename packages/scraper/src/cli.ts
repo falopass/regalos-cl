@@ -307,7 +307,7 @@ async function runResolveListadosMode(target: string, token: string, dryRun: boo
   const headful = !hasFlag('headless');
   const { context } = await openPersistentMlBrowser(headful);
   const page = context.pages()[0] || (await context.newPage());
-  const updates: Array<{ id: string; publicMlUrl: string; mlItemId: string }> = [];
+  const updates: Array<{ id: string; publicMlUrl: string; mlItemId: string; listingTitle: string }> = [];
 
   try {
     await page.goto('https://www.mercadolibre.cl/', { waitUntil: 'domcontentloaded', timeout: 35000 });
@@ -352,6 +352,7 @@ async function runResolveListadosMode(target: string, token: string, dryRun: boo
           id: prod.id,
           publicMlUrl: best.publicMlUrl,
           mlItemId: best.mlItemId,
+          listingTitle: best.title,
         });
       } catch (err) {
         console.warn(`    ERROR: ${err instanceof Error ? err.message : String(err)}`);

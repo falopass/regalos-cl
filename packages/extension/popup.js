@@ -13,7 +13,6 @@ async function loadSettings() {
   el('inp-comm').value = s.minCommission || 1;
   el('inp-skip').checked = s.skipExisting !== false;
   el('inp-no-super').checked = s.filterSupermarket !== false;
-  el('inp-del-unmatched').checked = s.autoDeleteUnmatched !== false;
 }
 
 async function saveSettings() {
@@ -26,7 +25,6 @@ async function saveSettings() {
     minCommission: Number(el('inp-comm').value || 1),
     skipExisting: el('inp-skip').checked,
     filterSupermarket: el('inp-no-super').checked,
-    autoDeleteUnmatched: el('inp-del-unmatched').checked,
   };
   await chrome.storage.local.set({ rj_settings: settings });
   return settings;

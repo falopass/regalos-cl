@@ -137,6 +137,11 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
     const video = normalizeVideoFields(raw);
 
     const [existing] = await db.select().from(products).where(eq(products.mlItemId, mlItemId)).limit(1);
+    if (candidate && existing?.status === 'published') {
+      rejected++;
+      rejectedReasons.push(`Tendencia ya publicada manualmente: ${mlItemId}`);
+      continue;
+    }
     if (existing && (existing.status === 'archived' || (!candidate && !sameProductTitle(existing.title, raw.title)))) {
       rejected++;
       rejectedReasons.push(`Archivado o variante distinta: ${mlItemId}`);
