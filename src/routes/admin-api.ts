@@ -351,7 +351,8 @@ const BulkAffiliateUpdateSchema = z.object({
     .max(100),
 });
 
-async function saveListingChange(db: ReturnType<typeof getDb>, existing: ProductRow, patch: Partial<ProductRow>, confirmedTitle?: string) {
+async function saveListingChange(env: Env, existing: ProductRow, patch: Partial<ProductRow>, confirmedTitle?: string) {
+  const db = getDb(env);
   const url = patch.publicMlUrl;
   const nextId = url && isEligibleProductUrlForLinkbuilder(url) ? extractMlItemId(new URL(url).pathname) : null;
   if (url && url !== existing.publicMlUrl && !nextId) return 'Se necesita una ficha individual de Mercado Libre';
@@ -396,8 +397,9 @@ async function saveListingChange(db: ReturnType<typeof getDb>, existing: Product
     }).onConflictDoNothing());
   }
   if (patch.mlItemId && existing.mlItemId?.startsWith('TREND')) {
-    aliases.push(db.insert(siteSettings).values({
-      key: 'trend:' + existing.mlItemId, value: existing.id, updatedAt,
+    const [origin] = await knownTrendIds(env, true, existing.id);
+    if (origin) aliases.push(db.insert(siteSettings).values({
+      key: 'trend:' + origin, value: existing.id, updatedAt,
     }).onConflictDoUpdate({ target: siteSettings.key, set: { value: existing.id, updatedAt } }));
   }
   if (confirmedTitle || patch.mlItemId) {
@@ -496,7 +498,7 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
       patch.commissionTier = entry.commissionTier;
     }
 
-    const error = await saveListingChange(db, existing, patch, admin && !entry.mlItemId && !entry.priceClp ? entry.confirmedTitle : undefined);
+    const error = await saveListingChange(c.env, existing, patch, admin && !entry.mlItemId && !entry.priceClp ? entry.confirmedTitle : undefined);
     if (error) {
       errors.push(`${entry.id}: ${error}`);
       continue;
@@ -718,7 +720,7 @@ adminApiRoutes.patch('/products/:id/links', async (c) => {
   }
   if (cleanPub) patch.publicMlUrl = cleanPub;
 
-  const error = await saveListingChange(db, existing, patch, typeof body?.confirmedTitle === 'string' ? body.confirmedTitle.trim() : undefined);
+  const error = await saveListingChange(c.env, existing, patch, typeof body?.confirmedTitle === 'string' ? body.confirmedTitle.trim() : undefined);
   if (error) return c.json({ ok: false, error }, 409);
   await c.env.CACHE.delete('home:snapshot').catch(() => {});
   return c.json({ ok: true, id, affiliateKind: classifyAffiliateUrl(
@@ -881,7 +883,7 @@ adminApiRoutes.post('/products', async (c) => {
     const [previous] = await db.select().from(products).where(eq(products.id, data.id)).limit(1);
     if (!previous) return c.json({ ok: false, error: 'Producto no encontrado' }, 404);
     const priceChanged = previous.priceClp !== data.priceClp || previous.originalPriceClp !== orig;
-    const error = await saveListingChange(db, previous, {
+    const error = await saveListingChange(c.env, previous, {
         title: data.title.trim(),
         shortPitch: data.shortPitch.trim(),
         watchOut: data.watchOut?.trim() || null,

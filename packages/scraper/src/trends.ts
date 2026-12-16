@@ -1824,19 +1824,27 @@ function buildMlListadoUrl(keyword: string): string {
   return `https://listado.mercadolibre.cl/${slug}`;
 }
 
-// Only single-query admin runs retain the verbatim keyword. The log joins
-// multiple queries with ", " and truncates at 180 characters.
-export function recoverTrendId(id: string, notes?: string | null): string | null {
+// Legacy IDs and listing slugs both lose information. Only the run log
+// preserves punctuation, and only variant zero used the query as its URL.
+export function recoverTrendId(id: string, publicUrl: string, notes?: string | null): string | null {
   if (/^TREND2-[A-F0-9]{16}$/.test(id)) return id;
-  const query = notes?.match(/^Tendencias en vivo \(([^,]{1,179})\)$/)?.[1];
-  if (!query) return null;
-  const compact = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '').toUpperCase() || 'ITEM';
-  const variants = [0, 1, 2].filter(index => {
-    const suffix = index ? 'V' + (index + 1) : '';
-    return id === 'TREND' + compact.slice(0, index ? 19 : 22) + suffix;
-  });
-  return variants.length === 1 ? stableTrendItemId(query, variants[0]) : null;
+  const batch = notes?.match(/^Tendencias en vivo \((.{1,179})\)$/)?.[1];
+  if (!batch) return null;
+  let listing: URL;
+  try {
+    listing = new URL(publicUrl);
+  } catch {
+    return null;
+  }
+  const current = listing.origin + listing.pathname.replace(/\/$/, '');
+  const matches = new Set<string>();
+  for (const query of batch.split(', ')) {
+    if (buildMlListadoUrl(query) !== current) continue;
+    const compact = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '').toUpperCase() || 'ITEM';
+    if (id === 'TREND' + compact.slice(0, 22)) matches.add(stableTrendItemId(query));
+  }
+  return matches.size === 1 ? [...matches][0] : null;
 }
 
 function buildItemFromRetailCandidate(
