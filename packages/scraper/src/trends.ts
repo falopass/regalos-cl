@@ -1826,9 +1826,12 @@ function buildMlListadoUrl(keyword: string): string {
 
 // Legacy IDs and listing slugs both lose information. Only the run log
 // preserves punctuation, and only variant zero used the query as its URL.
-export function recoverTrendId(id: string, publicUrl: string, notes?: string | null): string | null {
+export function recoverTrendId(id: string, publicUrl: string, notes?: string | null, creationNotes?: string | null): string | null {
   if (/^TREND2-[A-F0-9]{16}$/.test(id)) return id;
-  const batch = notes?.match(/^Tendencias en vivo \((.{1,179})\)$/)?.[1];
+  // At 180 characters the log may end mid-query. A complete update takes
+  // precedence even if it contradicts the original search.
+  const complete = /^Tendencias en vivo \((.{1,179})\)$/;
+  const batch = notes?.match(complete)?.[1] ?? creationNotes?.match(complete)?.[1];
   if (!batch) return null;
   let listing: URL;
   try {
@@ -1836,13 +1839,21 @@ export function recoverTrendId(id: string, publicUrl: string, notes?: string | n
   } catch {
     return null;
   }
+  if (listing.origin !== 'https://listado.mercadolibre.cl') return null;
   const current = listing.origin + listing.pathname.replace(/\/$/, '');
   const matches = new Set<string>();
   for (const query of batch.split(', ')) {
-    if (buildMlListadoUrl(query) !== current) continue;
     const compact = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '').toUpperCase() || 'ITEM';
-    if (id === 'TREND' + compact.slice(0, 22)) matches.add(stableTrendItemId(query));
+    if (id === 'TREND' + compact.slice(0, 22) && buildMlListadoUrl(query) === current) {
+      matches.add(stableTrendItemId(query));
+    }
+    // V2/V3 used the retail title as the listing slug.
+    for (const variant of [1, 2]) {
+      if (id === 'TREND' + compact.slice(0, 19) + 'V' + (variant + 1)) {
+        matches.add(stableTrendItemId(query, variant));
+      }
+    }
   }
   return matches.size === 1 ? [...matches][0] : null;
 }

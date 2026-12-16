@@ -104,16 +104,19 @@ export async function knownTrendIds(env: Env, includeCurrent = true, productId?:
      )
      SELECT o.origin, p.public_ml_url,
        CASE WHEN COUNT(r.id) FILTER (WHERE r.created_at = p.updated_at) = 1
-              THEN MAX(r.notes) FILTER (WHERE r.created_at = p.updated_at)
-            WHEN COUNT(r.id) = 1 THEN MAX(r.notes) END AS notes
+              THEN MAX(r.notes) FILTER (WHERE r.created_at = p.updated_at) END AS notes,
+       CASE WHEN COUNT(r.id) FILTER (WHERE r.created_at = p.created_at) = 1
+              THEN MAX(r.notes) FILTER (WHERE r.created_at = p.created_at) END AS creation_notes
      FROM origins o JOIN products p ON p.id = o.id
      LEFT JOIN scrape_runs r ON o.origin NOT LIKE 'TREND2-%' AND r.created_at IN (p.created_at, p.updated_at)
        AND r.source = p.source AND p.source = 'trends_scraper'
      GROUP BY o.id, o.origin`
-  ).bind(includeCurrent ? 1 : 0, productId ?? null).all<{ origin: string; public_ml_url: string; notes: string | null }>();
+  ).bind(includeCurrent ? 1 : 0, productId ?? null).all<{
+    origin: string; public_ml_url: string; notes: string | null; creation_notes: string | null;
+  }>();
   const ids = new Set<string>();
   for (const row of results) {
-    const id = recoverTrendId(row.origin.toUpperCase(), row.public_ml_url, row.notes);
+    const id = recoverTrendId(row.origin.toUpperCase(), row.public_ml_url, row.notes, row.creation_notes);
     if (id) ids.add(id);
   }
   return ids;
