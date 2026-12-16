@@ -1,15 +1,18 @@
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
+  isHouseholdStaple,
+  sameProductTitle,
   classifyGiftSuggestions,
   estimateCommissionTier,
   extractMlItemId,
   extractYouTubeId,
   isEligibleAffiliateReputation,
 } from '../../packages/scraper/src/parser';
-import { getDb, syncProductTaxonomy } from '../db/queries';
+import { getDb, listingTitleFor, syncProductTaxonomy } from '../db/queries';
+import { recoverTrendId } from '../../packages/scraper/src/trends';
 import { products, scrapeRuns } from '../db/schema';
-import { isVerifiedAffiliateUrl } from './affiliate';
+import { isValidMlHost, isVerifiedAffiliateUrl } from './affiliate';
 import { mirrorProductMediaToR2 } from './media-mirror';
 import { randomId, slugify } from './slug';
 import type { Env } from '../types';
@@ -90,6 +93,36 @@ function normalizeVideoFields(raw: z.infer<typeof ScrapedItemSchema>) {
   };
 }
 
+export async function knownTrendIds(env: Env, includeCurrent = true, productId?: string): Promise<Set<string>> {
+  const { results } = await env.DB.prepare(
+    `WITH origins AS (
+       SELECT id, ml_item_id AS origin FROM products
+         WHERE ml_item_id LIKE 'TREND%' AND (?1 = 1 OR ml_item_id NOT LIKE 'TREND2-%')
+           AND (?2 IS NULL OR id = ?2)
+       UNION ALL
+       SELECT value, substr(key, 7) FROM site_settings WHERE ?2 IS NULL AND key LIKE 'trend:%'
+     )
+     SELECT o.origin, p.public_ml_url, p.trend_badge AS trendBadge, p.trend_score AS trendScore,
+       CASE WHEN COUNT(r.id) FILTER (WHERE r.created_at = p.updated_at) = 1
+              THEN MAX(r.notes) FILTER (WHERE r.created_at = p.updated_at) END AS notes,
+       CASE WHEN COUNT(r.id) FILTER (WHERE r.created_at = p.created_at) = 1
+              THEN MAX(r.notes) FILTER (WHERE r.created_at = p.created_at) END AS creation_notes
+     FROM origins o JOIN products p ON p.id = o.id
+     LEFT JOIN scrape_runs r ON o.origin NOT LIKE 'TREND2-%' AND r.created_at IN (p.created_at, p.updated_at)
+       AND r.source = p.source AND p.source = 'trends_scraper'
+     GROUP BY o.id, o.origin`
+  ).bind(includeCurrent ? 1 : 0, productId ?? null).all<{
+    origin: string; public_ml_url: string; notes: string | null; creation_notes: string | null;
+    trendBadge: string | null; trendScore: number;
+  }>();
+  const ids = new Set<string>();
+  for (const row of results) {
+    const id = recoverTrendId(row.origin.toUpperCase(), row.public_ml_url, row.notes, row.creation_notes, row);
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
 export async function processScrapedIngest(env: Env, payload: IngestPayload): Promise<IngestSummary> {
   const db = getDb(env);
   const now = new Date();
@@ -101,10 +134,29 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
   let rejected = 0;
   let mirroredImages = 0;
   const rejectedReasons: string[] = [];
+  let linkedOrLegacy: Set<string> | undefined;
 
   for (const raw of payload.items) {
-    const mlItemId = (raw.mlItemId || extractMlItemId(raw.publicMlUrl) || '').toUpperCase();
-    if (!mlItemId) {
+    const inputId = (raw.mlItemId || extractMlItemId(raw.publicMlUrl) || '').toUpperCase();
+    if (isHouseholdStaple(raw.title)) {
+      rejected++;
+      rejectedReasons.push(`Consumo cotidiano: ${raw.title.slice(0, 60)}`);
+      continue;
+    }
+    const candidate = inputId.startsWith('TREND');
+    const mlItemId = candidate ? recoverTrendId(inputId, raw.publicMlUrl, payload.notes, undefined, raw) : inputId;
+    if (candidate && !mlItemId) {
+      rejected++;
+      rejectedReasons.push(`Identificador antiguo ambiguo. Repite la búsqueda con el scraper actualizado: ${inputId}`);
+      continue;
+    }
+    if (candidate) linkedOrLegacy ??= await knownTrendIds(env, false);
+    if (mlItemId && linkedOrLegacy?.has(mlItemId)) {
+      rejected++;
+      rejectedReasons.push(`Tendencia anterior o vinculada: ${mlItemId}`);
+      continue;
+    }
+    if (!mlItemId || !isValidMlHost(raw.publicMlUrl) || (!candidate && extractMlItemId(new URL(raw.publicMlUrl).pathname) !== mlItemId)) {
       rejected++;
       rejectedReasons.push(`Sin ID válido: ${raw.title.slice(0, 40)}`);
       continue;
@@ -118,16 +170,23 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
 
     const originalPrice =
       raw.originalPriceClp && raw.originalPriceClp > raw.priceClp ? raw.originalPriceClp : null;
-    const discountPct =
-      raw.discountPct !== undefined
-        ? raw.discountPct
-        : originalPrice
-          ? Math.round(((originalPrice - raw.priceClp) / originalPrice) * 100)
-          : 0;
-    const isDeal = raw.isDeal ?? discountPct >= 15;
+    const discountPct = originalPrice ? Math.round(((originalPrice - raw.priceClp) / originalPrice) * 100) : 0;
+    const isDeal = !candidate && discountPct > 0 && (raw.isDeal ?? discountPct >= 15);
+    const checkedAt = candidate ? '' : nowIso;
     const commissionTier = raw.commissionTier ?? estimateCommissionTier(`${raw.mlCategory || ''} ${raw.title}`);
     const video = normalizeVideoFields(raw);
 
+    const [existing] = await db.select().from(products).where(eq(products.mlItemId, mlItemId)).limit(1);
+    if (candidate && existing?.status === 'published') {
+      rejected++;
+      rejectedReasons.push(`Tendencia ya publicada manualmente: ${mlItemId}`);
+      continue;
+    }
+    if (existing && (existing.status === 'archived' || (!candidate && !sameProductTitle(await listingTitleFor(env, existing), raw.title)))) {
+      rejected++;
+      rejectedReasons.push(`Archivado o variante distinta: ${mlItemId}`);
+      continue;
+    }
     const rawGallery = [
       ...(raw.imageUrl ? [raw.imageUrl] : []),
       ...(raw.galleryImages || []),
@@ -154,9 +213,6 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
     const incomingAffiliateUrl =
       raw.affiliateUrl && isVerifiedAffiliateUrl(raw.affiliateUrl) ? raw.affiliateUrl.trim() : null;
 
-    const existingRows = await db.select().from(products).where(eq(products.mlItemId, mlItemId)).limit(1);
-    const existing = existingRows[0];
-
     if (existing) {
       let existingGallery: string[] = [];
       try {
@@ -167,16 +223,16 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       const finalGallery = resolvedGallery.length > 0 ? resolvedGallery : existingGallery;
       const nextAffiliateUrl = incomingAffiliateUrl || existing.affiliateUrl;
       const nextStatus =
-        payload.autoPublish || incomingAffiliateUrl
+        candidate ? 'pending_link' : payload.autoPublish || incomingAffiliateUrl
           ? 'published'
           : existing.affiliateUrl && existing.status === 'expired'
             ? 'published'
             : existing.status;
 
-      await db
+      const result = await db
         .update(products)
         .set({
-          title: existing.source === 'manual' ? existing.title : raw.title,
+          title: !candidate || existing.source === 'manual' ? existing.title : raw.title,
           shortPitch: raw.shortPitch?.trim() || existing.shortPitch,
           watchOut: raw.watchOut?.trim() || existing.watchOut,
           publicMlUrl: raw.publicMlUrl || existing.publicMlUrl,
@@ -203,10 +259,16 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
           isFeatured: raw.isFeatured !== undefined ? (raw.isFeatured ? 1 : 0) : existing.isFeatured,
           dealExpiresAt: isDeal ? dealExpiresIso : null,
           status: nextStatus,
-          lastCheckedAt: nowIso,
+          lastCheckedAt: checkedAt,
           updatedAt: nowIso,
         })
-        .where(eq(products.id, existing.id));
+        .where(and(eq(products.id, existing.id), eq(products.updatedAt, existing.updatedAt)))
+        .returning({ id: products.id });
+      if (!result.length) {
+        rejected++;
+        rejectedReasons.push(`Ficha modificada durante la ingesta: ${mlItemId}`);
+        continue;
+      }
       updated++;
       continue;
     }
@@ -220,11 +282,9 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
     const slug = `${baseSlug}-${mlItemId.slice(-5).toLowerCase()}`;
     const shortPitch =
       raw.shortPitch?.trim() ||
-      (discountPct >= 15
-        ? `Detectado con ${discountPct}% OFF${raw.isFull ? ' y envío rápido Full' : ''} en Mercado Libre Chile.`
-        : `Seleccionado desde Mercado Libre Chile${raw.isFull ? ' con envío Full' : ''}.`);
+      'Consulta los detalles de esta publicación en Mercado Libre Chile.';
 
-    await db.insert(products).values({
+    const inserted = await db.insert(products).values({
       id,
       mlItemId,
       slug,
@@ -258,12 +318,17 @@ export async function processScrapedIngest(env: Env, payload: IngestPayload): Pr
       isDeal: isDeal ? 1 : 0,
       isFeatured: raw.isFeatured || (raw.trendScore ?? 0) >= 92 ? 1 : 0,
       dealExpiresAt: isDeal ? dealExpiresIso : null,
-      status: payload.autoPublish || incomingAffiliateUrl ? 'published' : 'pending_link',
+      status: !candidate && (payload.autoPublish || incomingAffiliateUrl) ? 'published' : 'pending_link',
       source: payload.source,
-      lastCheckedAt: nowIso,
+      lastCheckedAt: checkedAt,
       createdAt: nowIso,
       updatedAt: nowIso,
-    });
+    }).onConflictDoNothing().returning({ id: products.id });
+    if (!inserted.length) {
+      rejected++;
+      rejectedReasons.push(`Ficha o slug duplicado: ${mlItemId}`);
+      continue;
+    }
 
     await syncProductTaxonomy(env, id, occasions, audiences);
     queued++;

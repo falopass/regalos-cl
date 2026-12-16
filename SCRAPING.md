@@ -4,6 +4,14 @@ Este documento explica todas las formas de descubrir tendencias actuales en Chil
 
 ---
 
+## Revisar precios del catálogo publicado
+
+En `brave://extensions`, recarga la extensión de `packages/extension` tras actualizar el repositorio. Con Mercado Libre Chile abierto y la sesión iniciada, pulsa **Revisar precios de todos los publicados**. El límite de captura no afecta a esta revisión. Para repetirla mientras Brave está abierto, marca **Revisar cada 6 h**.
+
+La extensión recorre primero las fichas más antiguas. Solo actualiza precio, precio anterior, descuento, vigencia y fechas. No vuelve a generar referidos ni borra productos. Si Mercado Libre exige verificación, el lote manual se pausa y el automático se detiene. Revisa los fallos del panel antes de dar por completa la ronda. Si cambia el identificador o el título, confirma la variante manualmente.
+
+La web oculta importes y descuentos después de 24 horas sin una lectura válida. Las tendencias sin ficha directa quedan pendientes. Los productos de consumo cotidiano y los artículos archivados se excluyen de la ingesta automática.
+
 ## Cómo funciona por dentro
 
 ```text

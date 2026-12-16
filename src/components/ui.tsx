@@ -226,7 +226,7 @@ const TRUST_ITEMS: { icon: IconName; text: string }[] = [
   { icon: 'clock', text: 'Ofertas que caducan en 24 horas' },
   { icon: 'bolt', text: 'Prioridad a Envío Full' },
   { icon: 'sparkles', text: 'Sin costo extra para ti' },
-  { icon: 'refresh', text: 'Precios verificados cada 2 horas' },
+  { icon: 'refresh', text: 'Precios con fecha de revisión' },
 ];
 
 export function TrustMarquee() {

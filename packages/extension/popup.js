@@ -7,24 +7,24 @@ async function loadSettings() {
   const s = stored.rj_settings || {};
   el('inp-site').value = s.siteUrl || DEFAULT_SITE;
   el('inp-token').value = s.ingestToken || '';
+  el('inp-prices').checked = Boolean(s.autoPrices);
   el('inp-max').value = s.maxItems || 80;
   el('inp-delay').value = s.delayMs || 1800;
   el('inp-comm').value = s.minCommission || 1;
   el('inp-skip').checked = s.skipExisting !== false;
   el('inp-no-super').checked = s.filterSupermarket !== false;
-  el('inp-del-unmatched').checked = s.autoDeleteUnmatched !== false;
 }
 
 async function saveSettings() {
   const settings = {
     siteUrl: el('inp-site').value.trim().replace(/\/+$/, '') || DEFAULT_SITE,
     ingestToken: el('inp-token').value.trim(),
+    autoPrices: el('inp-prices').checked,
     maxItems: Number(el('inp-max').value || 80),
     delayMs: Number(el('inp-delay').value || 1800),
     minCommission: Number(el('inp-comm').value || 1),
     skipExisting: el('inp-skip').checked,
     filterSupermarket: el('inp-no-super').checked,
-    autoDeleteUnmatched: el('inp-del-unmatched').checked,
   };
   await chrome.storage.local.set({ rj_settings: settings });
   return settings;
@@ -47,6 +47,7 @@ function renderState(state) {
   el('btn-single').disabled = running;
   el('btn-listing').disabled = running;
   el('btn-categories').disabled = running;
+  el('btn-prices').disabled = running;
   el('btn-convert').disabled = running;
   el('btn-pause').disabled = !running;
   el('btn-pause').textContent = paused ? 'Reanudar' : 'Pausar';
@@ -133,6 +134,14 @@ el('btn-kids-viral').addEventListener('click', async () => {
 el('btn-categories').addEventListener('click', async () => {
   await saveSettings();
   const res = await chrome.runtime.sendMessage({ type: 'START_CATEGORIES_BATCH' });
+  if (!res?.ok) el('status-line').textContent = res?.error || 'No se pudo iniciar.';
+  refreshState();
+});
+
+el('inp-prices').addEventListener('change', saveSettings);
+el('btn-prices').addEventListener('click', async () => {
+  await saveSettings();
+  const res = await chrome.runtime.sendMessage({ type: 'START_PRICES' });
   if (!res?.ok) el('status-line').textContent = res?.error || 'No se pudo iniciar.';
   refreshState();
 });

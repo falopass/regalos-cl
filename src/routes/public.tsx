@@ -46,6 +46,8 @@ import {
   BUDGET_MAP,
   BUDGET_TIERS,
   formatClp,
+  hasRecentPrice,
+  priceLabelFor,
   OCCASION_MAP,
   OCCASIONS,
 } from '../db/taxonomy';
@@ -193,7 +195,7 @@ publicRoutes.get('/', async (c) => {
                   #{getProductShortCode(codeNoticeProduct)}
                 </span>
                 <span class="font-semibold">
-                  Encontramos <strong class="font-extrabold">{codeNoticeProduct.title}</strong> ({formatClp(codeNoticeProduct.priceClp)}).
+                  Encontramos <strong class="font-extrabold">{codeNoticeProduct.title}</strong> ({priceLabelFor(codeNoticeProduct)}).
                 </span>
               </div>
               <div class="flex items-center gap-2">
@@ -306,16 +308,16 @@ publicRoutes.get('/', async (c) => {
                 />
                 <div class="p-2.5">
                   <p class="line-clamp-1 text-[11px] font-bold text-ink-500">{heroDeal.title}</p>
-                  <p class="tnum font-display text-lg font-extrabold">{formatClp(heroDeal.priceClp)}</p>
+                  <p class="tnum font-display text-lg font-extrabold">{priceLabelFor(heroDeal)}</p>
                 </div>
               </FloatCard>
             )}
-            <FloatCard class="right-[2%] top-[6%] px-3 py-2" style="--r:8deg;animation-delay:-2s">
+            {stats.maxDiscount > 0 && <FloatCard class="right-[2%] top-[6%] px-3 py-2" style="--r:8deg;animation-delay:-2s">
               <span class="flex items-center gap-1.5 font-display text-2xl font-extrabold text-coral-500">
-                <Icon name="percent" class="h-5 w-5" strokeWidth={2.6} /> -{stats.maxDiscount || 30}%
+                <Icon name="percent" class="h-5 w-5" strokeWidth={2.6} /> -{stats.maxDiscount}%
               </span>
               <span class="block text-[10px] font-bold uppercase tracking-wider text-ink-500">mayor descuento hoy</span>
-            </FloatCard>
+            </FloatCard>}
             <FloatCard class="bottom-[16%] right-[-3%] flex items-center gap-2 px-3 py-2" style="--r:-4deg;animation-delay:-4s">
               <span class="grid h-8 w-8 place-items-center rounded-lg border-2 border-ink bg-mint-400">
                 <Icon name="bolt" class="icon-solid h-4 w-4" />
@@ -459,7 +461,7 @@ publicRoutes.get('/', async (c) => {
               ))}
             </Carousel>
           ) : (
-            <EmptyState title="Estamos verificando nuevas ofertas" desc="Vuelve en un rato: revisamos precios cada 2 horas." />
+            <EmptyState title="Estamos verificando nuevas ofertas" desc="Mostramos descuentos revisados durante las últimas 24 horas." />
           )}
         </div>
       </section>
@@ -709,7 +711,7 @@ publicRoutes.get('/ofertas', async (c) => {
         crumbs={[{ href: '/', label: 'Inicio' }, { label: 'Ofertas' }]}
         stats={[
           { value: <span data-countup={stats.deals}>{stats.deals}</span>, label: 'ofertas activas' },
-          { value: `-${stats.maxDiscount}%`, label: 'mayor descuento' },
+          { value: stats.maxDiscount ? `-${stats.maxDiscount}%` : '—', label: 'mayor descuento' },
           { value: <span data-countup={stats.fullCount}>{stats.fullCount}</span>, label: 'con Envío Full' },
         ]}
       />
@@ -1198,7 +1200,8 @@ publicRoutes.get('/producto/:slug', async (c) => {
   const codeUrl = buildProductCodeUrl(product, config.siteUrl);
   const whatsappUrl = buildWhatsAppShareUrl(product, config.siteUrl);
   const targetUrl = resolveOutboundProductUrl(product, config);
-  const remaining = product.isDeal ? formatRemainingDealTime(product.dealExpiresAt) : null;
+  const recent = hasRecentPrice(product);
+  const remaining = recent && product.isDeal ? formatRemainingDealTime(product.dealExpiresAt) : null;
   const expiresIso = remaining ? toIsoOrNull(product.dealExpiresAt) : null;
   const gallery = productGalleryList(product);
   const imgSrc = gallery[0];
@@ -1207,7 +1210,7 @@ publicRoutes.get('/producto/:slug', async (c) => {
   const hasVideo = Boolean(product.videoUrl && (ytId || product.videoType === 'mp4'));
   const videoThumb = product.videoThumbUrl || (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : imgSrc);
   const savings =
-    product.originalPriceClp && product.originalPriceClp > product.priceClp ? product.originalPriceClp - product.priceClp : 0;
+    recent && product.originalPriceClp && product.originalPriceClp > product.priceClp ? product.originalPriceClp - product.priceClp : 0;
   const firstAud = AUDIENCE_MAP.get(audiences[0] || '');
   const crumbs = [
     { href: '/', label: 'Inicio' },
@@ -1223,8 +1226,8 @@ publicRoutes.get('/producto/:slug', async (c) => {
         <div class="min-w-0 flex-1">
           <p class="truncate text-[11px] font-bold text-ink-500">{product.title}</p>
           <p class="tnum font-display text-xl font-extrabold leading-tight text-ink">
-            {formatClp(product.priceClp)}
-            {product.discountPct > 0 && <span class="ml-1.5 align-middle text-xs font-extrabold text-coral-600">-{product.discountPct}%</span>}
+            {priceLabelFor(product)}
+            {recent && product.discountPct > 0 && <span class="ml-1.5 align-middle text-xs font-extrabold text-coral-600">-{product.discountPct}%</span>}
           </p>
         </div>
         <a href={targetUrl} target="_blank" rel="sponsored noopener noreferrer" data-track-click={trackPayload} class="cta-ml btn btn-coral">
@@ -1237,7 +1240,7 @@ publicRoutes.get('/producto/:slug', async (c) => {
   return c.html(
     <Layout
       config={config}
-      title={`${product.title} · Precio ref. ${formatClp(product.priceClp)}`}
+      title={recent ? `${product.title} · Precio ref. ${priceLabelFor(product)}` : product.title}
       description={product.shortPitch}
       canonicalPath={path}
       pagePath={path}
@@ -1337,7 +1340,7 @@ publicRoutes.get('/producto/:slug', async (c) => {
                   <Icon name="share" strokeWidth={2.2} />
                 </button>
               </div>
-              {product.discountPct > 0 && (
+              {recent && product.discountPct > 0 && (
                 <span class="sticker pointer-events-none absolute bottom-4 right-4 !h-20 !w-20" data-gallery-discount>
                   <span>
                     <span class="block text-2xl font-extrabold tracking-tight">-{product.discountPct}%</span>
@@ -1435,7 +1438,7 @@ publicRoutes.get('/producto/:slug', async (c) => {
 
             <div class="mt-5 rounded-[1.6rem] border-2 border-ink bg-white p-5 shadow-pop-sm">
               <div class="flex flex-wrap items-end gap-x-3 gap-y-1">
-                <span class="tnum font-display text-[2.6rem] font-extrabold leading-none tracking-tight text-ink">{formatClp(product.priceClp)}</span>
+                <span class="tnum font-display text-[2.6rem] font-extrabold leading-none tracking-tight text-ink">{priceLabelFor(product)}</span>
                 {savings > 0 && <span class="tnum pb-1 text-lg font-semibold text-ink-400 line-through">{formatClp(product.originalPriceClp!)}</span>}
                 {savings > 0 && (
                   <span class="tnum mb-1 rounded-lg border-2 border-ink bg-mint-400 px-2 py-0.5 text-xs font-extrabold text-ink">Ahorras {formatClp(savings)}</span>
@@ -1444,7 +1447,7 @@ publicRoutes.get('/producto/:slug', async (c) => {
               <p class="mt-3 flex items-start gap-1.5 text-xs leading-relaxed text-ink-500">
                 <Icon name="refresh" class="mt-px h-3.5 w-3.5" />
                 <span>
-                  Precio referencial verificado {formatRelativeTimeEs(product.lastCheckedAt)}.
+                  Última lectura {formatRelativeTimeEs(product.lastCheckedAt)}.
                   {remaining ? ` Oferta activa por ${remaining}.` : ''} El precio final y stock vigente siempre aparecen en Mercado Libre.
                 </span>
               </p>
@@ -1682,8 +1685,8 @@ publicRoutes.get('/api/count', async (c) => {
         shortCode: getProductShortCode(exactProduct),
         slug: exactProduct.slug,
         title: exactProduct.title,
-        priceClp: exactProduct.priceClp,
-        priceLabel: formatClp(exactProduct.priceClp),
+        priceClp: hasRecentPrice(exactProduct) ? exactProduct.priceClp : null,
+        priceLabel: priceLabelFor(exactProduct),
         imageUrl: productImageSrc(exactProduct),
         url: `/producto/${exactProduct.slug}`,
       }
@@ -1736,7 +1739,7 @@ publicRoutes.get('/sobre', async (c) => {
           <div class="flex-1">
             <p class="font-display text-2xl font-extrabold text-ink">Hola, soy Regalín.</p>
             <p class="mt-1 text-sm leading-relaxed text-ink-500">
-              Reviso precios cada 2 horas, saco las ofertas vencidas y te aviso qué revisar antes de comprar. Tú solo eliges.
+              Muestro la fecha de revisión, retiro las ofertas vencidas y te aviso qué revisar antes de comprar. Tú solo eliges.
             </p>
           </div>
           <a href="/buscar" class="btn btn-coral btn-lg">

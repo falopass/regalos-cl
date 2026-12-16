@@ -16,7 +16,7 @@ export function randomId(prefix = 'id'): string {
 }
 
 export function formatRelativeTimeEs(isoDate: string | null | undefined): string {
-  if (!isoDate) return 'reciente';
+  if (!isoDate) return 'sin verificar';
   const normalized = isoDate.includes('T') ? isoDate : isoDate.replace(' ', 'T') + 'Z';
   const diffMs = Date.now() - new Date(normalized).getTime();
   if (!Number.isFinite(diffMs) || diffMs < 60_000) return 'hace menos de 1 min';

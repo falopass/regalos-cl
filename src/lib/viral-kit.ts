@@ -237,7 +237,7 @@ export function buildWhatsAppShareUrl(
 ): string {
   const code = getProductShortCode(product);
   const shareUrl = buildProductCodeUrl(product, siteUrl);
-  const msg = `Mira esto en LoQuieroYA CL (#${code}): ${product.title} a ${formatClpAmount(product.priceClp)} (envío rápido en Mercado Libre) 👉 ${shareUrl}`;
+  const msg = `Mira esto en LoQuieroYA CL (#${code}): ${product.title}. Consulta el precio en Mercado Libre 👉 ${shareUrl}`;
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
 

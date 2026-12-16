@@ -87,9 +87,9 @@ export function buildBookmarkletCode(siteOrigin: string, ingestToken = ''): stri
         }
       } else {
         const title = txt('h1.ui-pdp-title') || q('meta[property="og:title"]')?.content || document.title;
-        const prevEl = q('s.andes-money-amount--previous .andes-money-amount__fraction');
+        const prevEl = q('.ui-pdp-price s.andes-money-amount--previous .andes-money-amount__fraction');
         const originalPriceClp = prevEl ? num(prevEl.textContent) : undefined;
-        const currEl = q('.ui-pdp-price__second-line .andes-money-amount__fraction') || q('.andes-money-amount__fraction');
+        const currEl = q('.ui-pdp-price__second-line .andes-money-amount__fraction');
         const priceClp = currEl ? num(currEl.textContent) : 0;
         const explicitDisc = num(txt('.andes-money-amount__discount'));
         const discountPct = explicitDisc || (originalPriceClp && originalPriceClp > priceClp ? Math.round(((originalPriceClp - priceClp) / originalPriceClp) * 100) : 0);

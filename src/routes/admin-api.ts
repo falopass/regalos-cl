@@ -1,16 +1,17 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import {
   getAnalyticsSummary,
   getDb,
   getMarketTrends,
+  listingTitleFor,
   getSiteConfig,
   syncProductTaxonomy,
   updateSiteSettings,
   upsertMarketTrends,
 } from '../db/queries';
-import { mlLiveLists, products, videoCollectionItems, videoCollections } from '../db/schema';
+import { mlLiveLists, products, siteSettings, videoCollectionItems, videoCollections, type ProductRow } from '../db/schema';
 import { isAdminAuthenticated, isIngestAuthorized } from '../lib/auth';
 import {
   classifyAffiliateUrl,
@@ -19,7 +20,7 @@ import {
   isValidMlHost,
   isVerifiedAffiliateUrl,
 } from '../lib/affiliate';
-import { IngestPayloadSchema, processScrapedIngest } from '../lib/ingest';
+import { IngestPayloadSchema, knownTrendIds, processScrapedIngest } from '../lib/ingest';
 import { runScheduledMaintenance } from '../lib/scraper-cron';
 import { randomId, slugify } from '../lib/slug';
 import {
@@ -32,7 +33,7 @@ import {
   isValidViralMode,
   type ViralMode,
 } from '../lib/viral-kit';
-import { estimateCommissionTier, extractMlItemId, extractYouTubeId } from '../../packages/scraper/src/parser';
+import { estimateCommissionTier, extractMlItemId, extractYouTubeId, isHouseholdStaple, sameProductTitle } from '../../packages/scraper/src/parser';
 import { fetchLiveMlTrends, mergeLiveTrendsWithSeeds, scrapeKeywordToProducts } from '../../packages/scraper/src/trends';
 import type { Env } from '../types';
 
@@ -92,8 +93,7 @@ adminApiRoutes.get('/scrape-targets', async (c) => {
       .select({ publicMlUrl: products.publicMlUrl })
       .from(products)
       .where(eq(products.status, 'published'))
-      .orderBy(products.lastCheckedAt)
-      .limit(25),
+      .orderBy(products.lastCheckedAt),
   ]);
 
   const targets = [
@@ -166,10 +166,7 @@ adminApiRoutes.post('/trends/scrape', async (c) => {
 
     let existingMlItemIds: Set<string> | undefined;
     if (body?.skipExisting !== false) {
-      const existingRows = await c.env.DB.prepare(`SELECT ml_item_id FROM products WHERE ml_item_id IS NOT NULL`).all<{
-        ml_item_id: string;
-      }>();
-      existingMlItemIds = new Set((existingRows.results || []).map((r) => String(r.ml_item_id).toUpperCase()));
+      existingMlItemIds = await knownTrendIds(c.env);
     }
 
     const count = Math.min(10, Math.max(1, Number(body?.count || 4)));
@@ -282,6 +279,56 @@ adminApiRoutes.get('/affiliates/missing', async (c) => {
   });
 });
 
+// Only the public listing is needed. Never follow or replace the affiliate link here.
+adminApiRoutes.get('/prices', async (c) => {
+  if (!(await isIngestAuthorized(c))) return c.json({ ok: false, error: 'No autorizado' }, 401);
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, ml_item_id AS mlItemId, title, public_ml_url AS publicMlUrl,
+            price_clp AS priceClp, last_checked_at AS lastCheckedAt
+     FROM products WHERE status = 'published' ORDER BY last_checked_at, id`
+  ).all();
+  return c.json({ ok: true, items: results }, 200, { 'Cache-Control': 'no-store' });
+});
+
+const PriceReading = z.object({
+  id: z.string().min(1).max(100),
+  lastCheckedAt: z.string().max(50),
+  publicMlUrl: z.string().url(),
+  title: z.string().trim().min(3).max(250),
+  priceClp: z.number().int().positive().max(999999999),
+  originalPriceClp: z.number().int().positive().max(999999999).optional(),
+});
+
+adminApiRoutes.post('/prices', async (c) => {
+  if (!(await isIngestAuthorized(c))) return c.json({ ok: false, error: 'No autorizado' }, 401);
+  const parsed = PriceReading.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: 'Lectura de precio inválida' }, 400);
+  const item = parsed.data;
+  const url = new URL(item.publicMlUrl);
+  const mlId = extractMlItemId(url.pathname);
+  if (!mlId || !isEligibleProductUrlForLinkbuilder(item.publicMlUrl) || isHouseholdStaple(item.title)) {
+    return c.json({ ok: false, error: 'Ficha no apta para el catálogo' }, 400);
+  }
+  const [product] = await getDb(c.env).select().from(products).where(eq(products.id, item.id)).limit(1);
+  const checkedTitle = product && await listingTitleFor(c.env, product);
+  if (!product || !checkedTitle || mlId !== product.mlItemId || !sameProductTitle(item.title, checkedTitle)) {
+    return c.json({ ok: false, error: 'Cambió la publicación o variante. Revisión manual.' }, 409);
+  }
+  const original = item.originalPriceClp && item.originalPriceClp > item.priceClp ? item.originalPriceClp : null;
+  const discount = original ? Math.round(100 * (original - item.priceClp) / original) : 0;
+  const now = new Date();
+  const expires = discount >= 15 ? new Date(now.getTime() + 86400000).toISOString() : null;
+  const result = await c.env.DB.prepare(
+    `UPDATE products SET price_clp = ?, original_price_clp = ?, discount_pct = ?, is_deal = ?,
+      deal_expires_at = ?, last_checked_at = ?, updated_at = ?
+     WHERE id = ? AND status = 'published' AND ml_item_id = ? AND last_checked_at = ?
+       AND COALESCE(NULLIF((SELECT value FROM site_settings WHERE key = 'ml-title:' || products.id), ''), products.title) = ?`
+  ).bind(item.priceClp, original, discount, expires ? 1 : 0, expires, now.toISOString(), now.toISOString(),
+    item.id, mlId, item.lastCheckedAt, checkedTitle).run();
+  if (!result.meta.changes) return c.json({ ok: false, error: 'Ficha actualizada durante la revisión' }, 409);
+  return c.json({ ok: true });
+});
+
 const BulkAffiliateUpdateSchema = z.object({
   publishIfPending: z.boolean().optional().default(true),
   items: z
@@ -291,6 +338,8 @@ const BulkAffiliateUpdateSchema = z.object({
         affiliateUrl: z.string().url().optional().or(z.literal('')),
         publicMlUrl: z.string().url().optional().or(z.literal('')),
         mlItemId: z.string().min(5).max(40).optional(),
+        listingTitle: z.string().trim().min(3).max(220).optional(),
+        confirmedTitle: z.string().trim().min(3).max(220).optional(),
         shortPitch: z.string().max(450).optional(),
         priceClp: z.number().int().positive().optional(),
         originalPriceClp: z.number().int().positive().optional(),
@@ -301,6 +350,73 @@ const BulkAffiliateUpdateSchema = z.object({
     .min(1)
     .max(100),
 });
+
+async function saveListingChange(env: Env, existing: ProductRow, patch: Partial<ProductRow>, confirmedTitle?: string) {
+  const db = getDb(env);
+  const url = patch.publicMlUrl;
+  const nextId = url && isEligibleProductUrlForLinkbuilder(url) ? extractMlItemId(new URL(url).pathname) : null;
+  if (url && url !== existing.publicMlUrl && !nextId) return 'Se necesita una ficha individual de Mercado Libre';
+  if (confirmedTitle && (!nextId || confirmedTitle.length < 3 || confirmedTitle.length > 220 || isHouseholdStaple(confirmedTitle))) {
+    return 'Confirma el título exacto y la ficha individual de Mercado Libre';
+  }
+  let invalidatePrice = false;
+  if (confirmedTitle) {
+    const [saved] = await db.select({ value: siteSettings.value }).from(siteSettings)
+      .where(eq(siteSettings.key, 'ml-title:' + existing.id)).limit(1);
+    invalidatePrice = !sameProductTitle(confirmedTitle, saved?.value || existing.title);
+  }
+  if (nextId && (nextId !== existing.mlItemId || !isEligibleProductUrlForLinkbuilder(existing.publicMlUrl))) {
+    const [owner] = await db.select({ id: products.id }).from(products).where(eq(products.mlItemId, nextId)).limit(1);
+    if (owner && owner.id !== existing.id) return 'La ficha ya pertenece a otro producto';
+    const affiliate = patch.affiliateUrl || existing.affiliateUrl;
+    const directId = affiliate && isEligibleProductUrlForLinkbuilder(affiliate)
+      ? extractMlItemId(new URL(affiliate).pathname) : null;
+    if (isVerifiedAffiliateUrl(affiliate)) {
+      if (directId ? directId !== nextId : affiliate === existing.affiliateUrl) {
+        return 'Indica el referido de la nueva ficha';
+      }
+    } else {
+      if (isVerifiedAffiliateUrl(existing.affiliateUrl)) return 'Indica el referido de la nueva ficha';
+      patch.affiliateUrl = null;
+    }
+    if (nextId !== existing.mlItemId) patch.mlItemId = nextId;
+    invalidatePrice ||= !patch.lastCheckedAt || patch.lastCheckedAt === existing.lastCheckedAt;
+  }
+  if (invalidatePrice) {
+    patch.lastCheckedAt = '';
+    patch.isDeal = 0;
+    patch.dealExpiresAt = null;
+    patch.originalPriceClp = null;
+    patch.discountPct = 0;
+  }
+  const updatedAt = new Date().toISOString();
+  const aliases = [];
+  if (patch.mlItemId && getProductShortCode(existing) !== getProductShortCode({ ...existing, ...patch })) {
+    aliases.push(db.insert(siteSettings).values({
+      key: 'code:' + getProductShortCode(existing), value: existing.id, updatedAt,
+    }).onConflictDoNothing());
+  }
+  if (patch.mlItemId && existing.mlItemId?.startsWith('TREND')) {
+    const [origin] = await knownTrendIds(env, true, existing.id);
+    if (origin) aliases.push(db.insert(siteSettings).values({
+      key: 'trend:' + origin, value: existing.id, updatedAt,
+    }).onConflictDoUpdate({ target: siteSettings.key, set: { value: existing.id, updatedAt } }));
+  }
+  if (confirmedTitle || patch.mlItemId) {
+    const value = confirmedTitle || '';
+    aliases.push(db.insert(siteSettings).values({ key: 'ml-title:' + existing.id, value, updatedAt })
+      .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedAt } }));
+  }
+  const update = db.update(products).set(patch);
+  if (aliases.length) {
+    await db.batch([update.where(eq(products.id, existing.id)), ...aliases]);
+  } else {
+    const rows = await update.where(and(eq(products.id, existing.id), eq(products.updatedAt, existing.updatedAt)))
+      .returning({ id: products.id });
+    if (!rows.length) return 'La ficha cambió durante el guardado. Vuelve a cargarla';
+  }
+  return null;
+}
 
 // Actualización masiva de links referidos (funciona para productos YA publicados y pendientes, desde UI o CLI)
 adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
@@ -319,6 +435,7 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
   let published = 0;
   const errors: string[] = [];
 
+  const admin = await isAdminAuthenticated(c);
   for (const entry of parsed.data.items) {
     const cleanAff = entry.affiliateUrl?.trim() || '';
     const cleanPub = entry.publicMlUrl?.trim() || '';
@@ -344,44 +461,49 @@ adminApiRoutes.post('/affiliates/bulk-update', async (c) => {
       continue;
     }
 
-    const patch: Record<string, unknown> = { updatedAt: nowIso };
+    const patch: Partial<ProductRow> = { updatedAt: nowIso };
+    const matchingTitle = !!entry.listingTitle && sameProductTitle(await listingTitleFor(c.env, existing), entry.listingTitle);
+    if (cleanPub) {
+      patch.publicMlUrl = cleanPub;
+      const extractedId = extractMlItemId(new URL(cleanPub).pathname);
+      const resolving = existing.mlItemId?.startsWith('TREND') || !isEligibleProductUrlForLinkbuilder(existing.publicMlUrl);
+      const manual = admin && !entry.mlItemId && !entry.listingTitle && !entry.priceClp;
+      if (!extractedId || (entry.mlItemId && extractedId !== entry.mlItemId.toUpperCase()) ||
+          (!manual && (resolving ? !matchingTitle : extractedId !== existing.mlItemId)) ||
+          (entry.listingTitle && isHouseholdStaple(entry.listingTitle))) {
+        errors.push(`Ficha o variante incompatible para ${entry.id}`);
+        continue;
+      }
+    }
     if (cleanAff) {
       patch.affiliateUrl = cleanAff;
       if (parsed.data.publishIfPending && existing.status === 'pending_link') {
         patch.status = 'published';
-        published++;
-      }
-    }
-    if (cleanPub) {
-      patch.publicMlUrl = cleanPub;
-      const extractedId = entry.mlItemId?.trim().toUpperCase() || extractMlItemId(cleanPub);
-      if (extractedId && existing.mlItemId?.startsWith('TREND')) {
-        // Avoid unique constraint collision if another product already owns this MLC ID
-        const clash = await db.select({ id: products.id }).from(products).where(eq(products.mlItemId, extractedId)).limit(1);
-        if (!clash[0] || clash[0].id === existing.id) {
-          patch.mlItemId = extractedId;
-        }
       }
     }
     if (entry.shortPitch?.trim()) {
       patch.shortPitch = entry.shortPitch.trim();
     }
-    if (entry.priceClp && entry.priceClp > 0) {
+    if (entry.priceClp && cleanPub && matchingTitle) {
+      const original = entry.originalPriceClp && entry.originalPriceClp > entry.priceClp ? entry.originalPriceClp : null;
+      const discount = original ? Math.round(100 * (original - entry.priceClp) / original) : 0;
       patch.priceClp = entry.priceClp;
+      patch.originalPriceClp = original;
+      patch.discountPct = discount;
+      patch.isDeal = discount >= 15 ? 1 : 0;
+      patch.dealExpiresAt = discount >= 15 ? new Date(Date.now() + 86400000).toISOString() : null;
       patch.lastCheckedAt = nowIso;
-    }
-    if (entry.originalPriceClp && entry.originalPriceClp > 0) {
-      patch.originalPriceClp = entry.originalPriceClp;
-    }
-    if (typeof entry.discountPct === 'number') {
-      patch.discountPct = entry.discountPct;
-      patch.isDeal = entry.discountPct >= 15 ? 1 : 0;
     }
     if (typeof entry.commissionTier === 'number') {
       patch.commissionTier = entry.commissionTier;
     }
 
-    await db.update(products).set(patch).where(eq(products.id, existing.id));
+    const error = await saveListingChange(c.env, existing, patch, admin && !entry.mlItemId && !entry.priceClp ? entry.confirmedTitle : undefined);
+    if (error) {
+      errors.push(`${entry.id}: ${error}`);
+      continue;
+    }
+    if (patch.status === 'published') published++;
     updated++;
   }
 
@@ -563,7 +685,7 @@ adminApiRoutes.post('/affiliates/inspect-link', async (c) => {
 // Actualización rápida de links de un producto individual desde /admin/productos o /admin/afiliados
 adminApiRoutes.patch('/products/:id/links', async (c) => {
   const id = c.req.param('id');
-  const body = (await c.req.json().catch(() => null)) as { affiliateUrl?: string; publicMlUrl?: string } | null;
+  const body = (await c.req.json().catch(() => null)) as { affiliateUrl?: string; publicMlUrl?: string; confirmedTitle?: string } | null;
   const cleanAff = typeof body?.affiliateUrl === 'string' ? body.affiliateUrl.trim() : '';
   const cleanPub = typeof body?.publicMlUrl === 'string' ? body.publicMlUrl.trim() : '';
 
@@ -591,16 +713,19 @@ adminApiRoutes.patch('/products/:id/links', async (c) => {
     return c.json({ ok: false, error: 'Producto no encontrado' }, 404);
   }
 
-  const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  const patch: Partial<ProductRow> = { updatedAt: new Date().toISOString() };
   if (cleanAff) {
     patch.affiliateUrl = cleanAff;
     if (existing.status === 'pending_link') patch.status = 'published';
   }
   if (cleanPub) patch.publicMlUrl = cleanPub;
 
-  await db.update(products).set(patch).where(eq(products.id, id));
+  const error = await saveListingChange(c.env, existing, patch, typeof body?.confirmedTitle === 'string' ? body.confirmedTitle.trim() : undefined);
+  if (error) return c.json({ ok: false, error }, 409);
   await c.env.CACHE.delete('home:snapshot').catch(() => {});
-  return c.json({ ok: true, id, affiliateKind: cleanAff ? classifyAffiliateUrl(cleanAff) : classifyAffiliateUrl(existing.affiliateUrl) });
+  return c.json({ ok: true, id, affiliateKind: classifyAffiliateUrl(
+    patch.affiliateUrl === undefined ? existing.affiliateUrl : patch.affiliateUrl
+  ) });
 });
 
 adminApiRoutes.get('/analytics', async (c) => {
@@ -755,9 +880,10 @@ adminApiRoutes.post('/products', async (c) => {
   const videoThumbUrl = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : null;
 
   if (data.id) {
-    await db
-      .update(products)
-      .set({
+    const [previous] = await db.select().from(products).where(eq(products.id, data.id)).limit(1);
+    if (!previous) return c.json({ ok: false, error: 'Producto no encontrado' }, 404);
+    const priceChanged = previous.priceClp !== data.priceClp || previous.originalPriceClp !== orig;
+    const error = await saveListingChange(c.env, previous, {
         title: data.title.trim(),
         shortPitch: data.shortPitch.trim(),
         watchOut: data.watchOut?.trim() || null,
@@ -779,14 +905,14 @@ adminApiRoutes.post('/products', async (c) => {
         commissionTier,
         occasionsJson: JSON.stringify(data.occasions),
         audiencesJson: JSON.stringify(data.audiences),
-        isDeal: data.isDeal ? 1 : 0,
+        isDeal: data.isDeal && discountPct > 0 && (priceChanged || previous.dealExpiresAt) ? 1 : 0,
         isFeatured: data.isFeatured ? 1 : 0,
-        dealExpiresAt,
+        dealExpiresAt: priceChanged || !data.isDeal ? dealExpiresAt : previous.dealExpiresAt,
         status: data.status,
-        lastCheckedAt: nowIso,
+        lastCheckedAt: priceChanged ? nowIso : previous.lastCheckedAt,
         updatedAt: nowIso,
-      })
-      .where(eq(products.id, data.id));
+      });
+    if (error) return c.json({ ok: false, error }, 409);
 
     await syncProductTaxonomy(c.env, data.id, data.occasions, data.audiences);
     return c.json({ ok: true, id: data.id });
