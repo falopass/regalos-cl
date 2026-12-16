@@ -3,6 +3,7 @@ import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import {
   isEligibleAffiliateReputation,
+  sameProductTitle,
   parseListingPageHtml,
   parseProductPageHtml,
   type ScrapedDealItem,
@@ -333,6 +334,7 @@ async function runResolveListadosMode(target: string, token: string, dryRun: boo
         }
         const eligible = parsed.items.filter(
           (item) =>
+            sameProductTitle(prod.title, item.title) &&
             isEligibleAffiliateReputation(item.sellerReputation) &&
             !item.publicMlUrl.includes('listado.mercadolibre')
         );

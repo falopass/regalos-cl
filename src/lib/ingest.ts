@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import {
   isHouseholdStaple,
+  sameProductTitle,
   classifyGiftSuggestions,
   estimateCommissionTier,
   extractMlItemId,
@@ -14,11 +15,6 @@ import { isValidMlHost, isVerifiedAffiliateUrl } from './affiliate';
 import { mirrorProductMediaToR2 } from './media-mirror';
 import { randomId, slugify } from './slug';
 import type { Env } from '../types';
-
-export function sameProductTitle(a: string, b: string): boolean {
-  const normalize = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
-  return normalize(a) === normalize(b);
-}
 
 export const ScrapedItemSchema = z.object({
   mlItemId: z.string().min(5).max(40).optional(),

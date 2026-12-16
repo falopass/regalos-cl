@@ -126,6 +126,11 @@ export function upgradeMlImageUrl(url: string): string {
     .replace(/-(I|V|S|E|N|R|Q|T|G|L|B|C|W)(-[^/.]+)?\.(jpg|jpeg|webp)$/i, '-F$2.$3');
 }
 
+export function sameProductTitle(a: string, b: string): boolean {
+  const normalize = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  return normalize(a) === normalize(b);
+}
+
 export function isHouseholdStaple(title: string): boolean {
   const normalized = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return /\b(panales|panal|pampers|huggies?|toallas? (?:de )?(?:papel|nova|humedas?)|papel (?:higienico|absorbente)|servilletas?|detergentes?|lavalozas?|suavizantes?|cloro|desinfectantes?|desodorantes?|creatin[ae]|fotoprotector|protector solar|arena sanitaria|alimento para (?:perros?|gatos?))\b/i.test(normalized);

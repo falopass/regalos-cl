@@ -40,7 +40,7 @@ const DEFAULT_SCRAPER_TARGETS = [
 
 export async function getSiteConfig(env: Env): Promise<SiteConfig> {
   const db = getDb(env);
-  const rows = await db.select().from(siteSettings);
+  const rows = await db.select().from(siteSettings).where(sql`${siteSettings.key} NOT LIKE 'code:%'`);
   const map = new Map(rows.map((r) => [r.key, r.value]));
 
   let scraperTargets = DEFAULT_SCRAPER_TARGETS;
@@ -214,15 +214,19 @@ export async function findPublishedProductIdsByShortCode(env: Env, rawCode: stri
   if (!clean || !/^\d{1,6}$/.test(clean)) return [];
 
   const res = await env.DB.prepare(
-    `SELECT id, ml_item_id, slug FROM products WHERE status = 'published'`
-  ).all<{ id: string; ml_item_id: string | null; slug: string }>();
+    `SELECT p.id, p.ml_item_id, p.slug, s.value AS legacy_id FROM products p
+     LEFT JOIN site_settings s ON s.key = ? AND s.value = p.id
+     WHERE p.status = 'published'`
+  ).bind('code:' + clean).all<{ id: string; ml_item_id: string | null; slug: string; legacy_id: string | null }>();
 
   const exact: string[] = [];
   const fuzzy: string[] = [];
   for (const row of res.results || []) {
     const candidate = { id: row.id, mlItemId: row.ml_item_id, slug: row.slug };
     const code = getProductShortCode(candidate);
-    if (code === clean) {
+    if (row.legacy_id) {
+      exact.unshift(row.id);
+    } else if (code === clean) {
       exact.push(row.id);
     } else if (matchesProductShortCode(candidate, clean)) {
       fuzzy.push(row.id);
